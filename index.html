@@ -1,0 +1,673 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Session Attendance Lookup Portal</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'ui-sans-serif', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    body {
+      font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
+    }
+
+    @media print {
+      body {
+        background: #ffffff !important;
+        color: #0f172a !important;
+      }
+      .no-print {
+        display: none !important;
+      }
+      .print-container {
+        max-width: 100% !important;
+        padding: 0 !important;
+        margin: 0 !important;
+      }
+      .print-card {
+        box-shadow: none !important;
+        border: 1px solid #cbd5e1 !important;
+        break-inside: avoid;
+      }
+      .print-header {
+        display: flex !important;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-slate-50 text-slate-900 antialiased">
+  <!-- Top Header -->
+  <header class="no-print sticky top-0 z-30 border-b border-slate-200 bg-white/90 backdrop-blur">
+    <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
+      <div class="flex items-center gap-3">
+        <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-sm">
+          <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-base font-bold tracking-tight text-slate-900 sm:text-lg">
+            Session Attendance Lookup Portal
+          </h1>
+          <p class="text-xs text-slate-500">Student attendance tracker synced from Google Drive</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2.5">
+        <button
+          id="sessionsBadgeBtn"
+          type="button"
+          title="View loaded sessions"
+          class="inline-flex items-center gap-2 rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100"
+        >
+          <span class="h-2 w-2 rounded-full bg-indigo-500"></span>
+          <span id="sessionsCountText">Loading sessions...</span>
+        </button>
+
+        <button
+          id="syncBtn"
+          type="button"
+          class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          <svg id="syncIcon" class="h-3.5 w-3.5 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+          <span id="syncBtnText">Sync from Drive</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Collapsible Loaded Sessions Drawer -->
+    <div id="sessionsDrawer" class="hidden border-t border-slate-100 bg-slate-50/90">
+      <div class="mx-auto max-w-6xl px-4 py-3 sm:px-6">
+        <p class="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">Loaded Sessions</p>
+        <div id="sessionsListPills" class="flex flex-wrap gap-1.5"></div>
+      </div>
+    </div>
+  </header>
+
+  <main class="print-container mx-auto max-w-6xl px-4 py-8 sm:px-6">
+    <!-- Hero Search Section -->
+    <section class="no-print mx-auto mb-8 max-w-2xl text-center">
+      <h2 class="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
+        Check Your Session Attendance
+      </h2>
+      <p class="mt-2 text-sm text-slate-600">
+        Enter your <span class="font-medium text-slate-800">Roll Number</span> or <span class="font-medium text-slate-800">Email ID</span> to view your complete attendance summary and session-by-session breakdown.
+      </p>
+
+      <form id="searchForm" class="mt-6">
+        <div class="relative flex items-center rounded-2xl border border-slate-300 bg-white p-1.5 shadow-sm transition focus-within:border-indigo-500 focus-within:ring-4 focus-within:ring-indigo-500/10">
+          <div class="pointer-events-none pl-3 pr-2 text-slate-400">
+            <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+            </svg>
+          </div>
+          <input
+            id="searchInput"
+            type="text"
+            autocomplete="off"
+            placeholder="Enter Roll Number (e.g. 251013007120) or Email ID..."
+            class="w-full bg-transparent py-2.5 pr-2 text-sm text-slate-900 placeholder-slate-400 focus:outline-none sm:text-base"
+          />
+          <button
+            id="clearInputBtn"
+            type="button"
+            aria-label="Clear search"
+            class="mr-1 hidden rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+          >
+            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+          <button
+            id="searchBtn"
+            type="submit"
+            class="inline-flex shrink-0 items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            <svg id="searchSpinner" class="hidden h-4 w-4 animate-spin" fill="none" viewBox="0 0 24 24">
+              <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+              <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
+            </svg>
+            <span>Search</span>
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <!-- Initial Empty State -->
+    <section id="initialState" class="no-print mx-auto max-w-xl rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center">
+      <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 text-slate-500">
+        <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+        </svg>
+      </div>
+      <h3 class="mt-4 text-base font-semibold text-slate-900">Ready to Look Up Attendance</h3>
+      <p class="mt-1.5 text-sm text-slate-500">
+        Search using your university roll number or registered email address above. Records are merged across all loaded session sheets.
+      </p>
+    </section>
+
+    <!-- Not Found State -->
+    <section id="notFoundState" class="no-print mx-auto hidden max-w-xl rounded-2xl border border-rose-200 bg-white p-10 text-center shadow-sm">
+      <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-rose-50 text-rose-600">
+        <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+        </svg>
+      </div>
+      <h3 class="mt-4 text-base font-semibold text-slate-900">No Student Record Found</h3>
+      <p class="mt-1.5 text-sm text-slate-600">
+        We couldn't find any student matching <span id="notFoundQuery" class="font-semibold text-slate-900"></span>. Please double-check your Roll Number or Email ID and try again.
+      </p>
+      <button
+        id="resetSearchBtn"
+        type="button"
+        class="mt-5 inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 px-4 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100"
+      >
+        Clear Search
+      </button>
+    </section>
+
+    <!-- Student Result Container -->
+    <section id="resultsSection" class="hidden space-y-6">
+      <!-- Print-only Header -->
+      <div class="print-header hidden items-center justify-between border-b border-slate-300 pb-3">
+        <div>
+          <h1 class="text-xl font-bold text-slate-900">Session Attendance Report</h1>
+          <p class="text-xs text-slate-500">Generated from Session Attendance Lookup Portal</p>
+        </div>
+        <div id="printTimestamp" class="text-xs text-slate-500"></div>
+      </div>
+
+      <!-- Partial Matches Switcher (shown if >1 candidate matched) -->
+      <div id="partialMatchBanner" class="no-print hidden rounded-xl border border-amber-200 bg-amber-50/80 p-3.5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <p class="text-xs font-medium text-amber-900">
+            Multiple students matched your partial query. Select a student:
+          </p>
+          <div id="partialMatchList" class="flex flex-wrap gap-1.5"></div>
+        </div>
+      </div>
+
+      <!-- Action Bar -->
+      <div class="no-print flex flex-wrap items-center justify-between gap-3">
+        <div class="text-xs font-medium text-slate-500">
+          Showing results for <span id="matchedQueryLabel" class="font-semibold text-slate-800"></span>
+        </div>
+        <button
+          id="printBtn"
+          type="button"
+          class="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50 hover:text-slate-900"
+        >
+          <svg class="h-4 w-4 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+          </svg>
+          Print / Save PDF Report
+        </button>
+      </div>
+
+      <!-- Student Profile Card -->
+      <div class="print-card overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div class="border-b border-slate-100 bg-slate-50/70 px-6 py-4">
+          <div class="flex flex-wrap items-center justify-between gap-4">
+            <div class="flex items-center gap-3.5">
+              <div id="studentAvatar" class="flex h-12 w-12 items-center justify-center rounded-full bg-indigo-600 text-base font-bold text-white">
+                ST
+              </div>
+              <div>
+                <h3 id="profileName" class="text-lg font-bold text-slate-900">—</h3>
+                <p id="profileEmail" class="text-sm text-slate-600">—</p>
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 ring-1 ring-slate-200">
+                Roll No: <span id="profileRollBadge" class="font-bold text-slate-900">—</span>
+              </span>
+              <span class="rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 ring-1 ring-slate-200">
+                ID: <span id="profileIdBadge" class="font-bold text-slate-900">—</span>
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div id="profileGrid" class="grid grid-cols-2 gap-x-6 gap-y-4 p-6 sm:grid-cols-3 lg:grid-cols-4">
+          <!-- Populated dynamically -->
+        </div>
+      </div>
+
+      <!-- KPI Summary Row -->
+      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
+        <div class="print-card rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <p class="text-xs font-medium uppercase tracking-wider text-slate-500">Total Sessions</p>
+          <p id="kpiTotal" class="mt-2 text-3xl font-bold tabular-nums text-slate-900">0</p>
+          <p class="mt-1 text-xs text-slate-500">Loaded in portal</p>
+        </div>
+
+        <div class="print-card rounded-2xl border border-emerald-200 bg-emerald-50/40 p-5 shadow-sm">
+          <p class="text-xs font-medium uppercase tracking-wider text-emerald-700">Sessions Present</p>
+          <p id="kpiPresent" class="mt-2 text-3xl font-bold tabular-nums text-emerald-700">0</p>
+          <p class="mt-1 text-xs text-emerald-600">Attended &gt; 0</p>
+        </div>
+
+        <div class="print-card rounded-2xl border border-rose-200 bg-rose-50/40 p-5 shadow-sm">
+          <p class="text-xs font-medium uppercase tracking-wider text-rose-700">Sessions Absent</p>
+          <p id="kpiAbsent" class="mt-2 text-3xl font-bold tabular-nums text-rose-700">0</p>
+          <p class="mt-1 text-xs text-rose-600">Missed or unlisted</p>
+        </div>
+
+        <div class="print-card rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div class="flex items-center justify-between">
+            <p class="text-xs font-medium uppercase tracking-wider text-slate-500">Attendance %</p>
+            <span id="kpiPctBadge" class="rounded-full px-2 py-0.5 text-[11px] font-semibold">—</span>
+          </div>
+          <p id="kpiPct" class="mt-2 text-3xl font-bold tabular-nums text-slate-900">0%</p>
+          <div class="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-slate-100">
+            <div id="kpiPctBar" class="h-full rounded-full transition-all duration-500" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <div class="print-card rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <p class="text-xs font-medium uppercase tracking-wider text-slate-500">Hours Attended</p>
+          <p class="mt-2 text-2xl font-bold tabular-nums text-slate-900">
+            <span id="kpiAttendedHours">0</span>
+            <span class="text-base font-medium text-slate-400">/ <span id="kpiTotalHours">0</span> hrs</span>
+          </p>
+          <p class="mt-1 text-xs text-slate-500">Cumulative session hours</p>
+        </div>
+      </div>
+
+      <!-- Session-by-Session Breakdown Table -->
+      <div class="print-card overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div class="flex items-center justify-between border-b border-slate-100 px-6 py-4">
+          <div>
+            <h3 class="text-base font-bold text-slate-900">Session-by-Session Breakdown</h3>
+            <p class="text-xs text-slate-500">Attendance status across every loaded session sheet</p>
+          </div>
+          <span id="tableCountBadge" class="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">
+            0 sessions
+          </span>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="min-w-full divide-y divide-slate-200 text-left text-sm">
+            <thead class="bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-500">
+              <tr>
+                <th scope="col" class="w-14 px-6 py-3.5">#</th>
+                <th scope="col" class="px-6 py-3.5">Session Name</th>
+                <th scope="col" class="px-6 py-3.5">Status</th>
+                <th scope="col" class="px-6 py-3.5 text-right">Session Hours</th>
+                <th scope="col" class="px-6 py-3.5 text-right">Attended Hours</th>
+              </tr>
+            </thead>
+            <tbody id="sessionsTableBody" class="divide-y divide-slate-100 bg-white">
+              <!-- Populated dynamically -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Toast Notification -->
+  <div
+    id="toast"
+    class="no-print pointer-events-none fixed bottom-5 right-5 z-50 translate-y-4 rounded-xl px-4 py-3 text-sm font-medium text-white opacity-0 shadow-lg transition-all duration-300"
+  ></div>
+
+  <script>
+    const state = {
+      lastQuery: '',
+      sessions: [],
+      toastTimer: null,
+    };
+
+    const el = {
+      sessionsBadgeBtn: document.getElementById('sessionsBadgeBtn'),
+      sessionsCountText: document.getElementById('sessionsCountText'),
+      sessionsDrawer: document.getElementById('sessionsDrawer'),
+      sessionsListPills: document.getElementById('sessionsListPills'),
+      syncBtn: document.getElementById('syncBtn'),
+      syncIcon: document.getElementById('syncIcon'),
+      syncBtnText: document.getElementById('syncBtnText'),
+      searchForm: document.getElementById('searchForm'),
+      searchInput: document.getElementById('searchInput'),
+      clearInputBtn: document.getElementById('clearInputBtn'),
+      searchBtn: document.getElementById('searchBtn'),
+      searchSpinner: document.getElementById('searchSpinner'),
+      initialState: document.getElementById('initialState'),
+      notFoundState: document.getElementById('notFoundState'),
+      notFoundQuery: document.getElementById('notFoundQuery'),
+      resetSearchBtn: document.getElementById('resetSearchBtn'),
+      resultsSection: document.getElementById('resultsSection'),
+      partialMatchBanner: document.getElementById('partialMatchBanner'),
+      partialMatchList: document.getElementById('partialMatchList'),
+      matchedQueryLabel: document.getElementById('matchedQueryLabel'),
+      printBtn: document.getElementById('printBtn'),
+      printTimestamp: document.getElementById('printTimestamp'),
+      studentAvatar: document.getElementById('studentAvatar'),
+      profileName: document.getElementById('profileName'),
+      profileEmail: document.getElementById('profileEmail'),
+      profileRollBadge: document.getElementById('profileRollBadge'),
+      profileIdBadge: document.getElementById('profileIdBadge'),
+      profileGrid: document.getElementById('profileGrid'),
+      kpiTotal: document.getElementById('kpiTotal'),
+      kpiPresent: document.getElementById('kpiPresent'),
+      kpiAbsent: document.getElementById('kpiAbsent'),
+      kpiPct: document.getElementById('kpiPct'),
+      kpiPctBadge: document.getElementById('kpiPctBadge'),
+      kpiPctBar: document.getElementById('kpiPctBar'),
+      kpiAttendedHours: document.getElementById('kpiAttendedHours'),
+      kpiTotalHours: document.getElementById('kpiTotalHours'),
+      tableCountBadge: document.getElementById('tableCountBadge'),
+      sessionsTableBody: document.getElementById('sessionsTableBody'),
+      toast: document.getElementById('toast'),
+    };
+
+    function escapeHtml(value) {
+      return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function showToast(message, type = 'success') {
+      clearTimeout(state.toastTimer);
+      el.toast.textContent = message;
+      el.toast.className =
+        'no-print fixed bottom-5 right-5 z-50 rounded-xl px-4 py-3 text-sm font-medium text-white shadow-lg transition-all duration-300 ' +
+        (type === 'error' ? 'bg-rose-600' : 'bg-slate-900');
+      requestAnimationFrame(() => {
+        el.toast.classList.remove('opacity-0', 'translate-y-4');
+      });
+      state.toastTimer = setTimeout(() => {
+        el.toast.classList.add('opacity-0', 'translate-y-4');
+      }, 3600);
+    }
+
+    function getInitials(name) {
+      if (!name || name === 'N/A') return 'ST';
+      const parts = name.trim().split(/\s+/).filter(Boolean);
+      if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+      return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+    }
+
+    function formatDisplayVal(val) {
+      if (!val || val === 'N/A') {
+        return '<span class="text-slate-400 font-normal">N/A</span>';
+      }
+      return escapeHtml(val);
+    }
+
+    async function loadSessionsMeta() {
+      try {
+        const res = await fetch('/api/sessions');
+        if (!res.ok) throw new Error('Failed to load sessions');
+        const data = await res.json();
+        state.sessions = data.sessions || [];
+        const count = data.total_sessions ?? state.sessions.length;
+        el.sessionsCountText.textContent = `${count} Session${count === 1 ? '' : 's'} Loaded`;
+
+        el.sessionsListPills.innerHTML = state.sessions.length
+          ? state.sessions
+              .map(
+                (name, i) =>
+                  `<span class="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700"><span class="text-slate-400">${i + 1}.</span>${escapeHtml(name)}</span>`
+              )
+              .join('')
+          : '<span class="text-xs text-slate-500">No sessions loaded yet. Click Sync from Drive.</span>';
+      } catch (err) {
+        el.sessionsCountText.textContent = 'Sessions Unavailable';
+        showToast('Could not fetch session list from server.', 'error');
+      }
+    }
+
+    async function runSearch(query) {
+      const trimmed = query.trim();
+      if (!trimmed) {
+        showToast('Please enter a Roll Number or Email ID.', 'error');
+        el.searchInput.focus();
+        return;
+      }
+
+      state.lastQuery = trimmed;
+      el.searchBtn.disabled = true;
+      el.searchSpinner.classList.remove('hidden');
+
+      try {
+        const res = await fetch(`/api/search?q=${encodeURIComponent(trimmed)}`);
+        if (!res.ok) throw new Error('Search request failed');
+        const data = await res.json();
+
+        el.initialState.classList.add('hidden');
+
+        if (!data.found) {
+          el.resultsSection.classList.add('hidden');
+          el.notFoundQuery.textContent = `"${trimmed}"`;
+          el.notFoundState.classList.remove('hidden');
+          return;
+        }
+
+        el.notFoundState.classList.add('hidden');
+        renderResults(data);
+        el.resultsSection.classList.remove('hidden');
+      } catch (err) {
+        showToast('Search failed. Please verify the backend is running.', 'error');
+      } finally {
+        el.searchBtn.disabled = false;
+        el.searchSpinner.classList.add('hidden');
+      }
+    }
+
+    function renderResults(data) {
+      const { profile, summary, sessions, matches, query } = data;
+
+      el.matchedQueryLabel.textContent = query;
+      el.printTimestamp.textContent = `Printed ${new Date().toLocaleString()}`;
+
+      // Partial match switcher
+      if (matches && matches.length > 1) {
+        el.partialMatchBanner.classList.remove('hidden');
+        el.partialMatchList.innerHTML = matches
+          .map((m) => {
+            const targetQuery = m.email !== 'N/A' ? m.email : m.roll_no;
+            const isCurrent =
+              (m.email !== 'N/A' && m.email === profile.email) ||
+              (m.roll_no !== 'N/A' && m.roll_no === profile.roll_no);
+            return `
+              <button
+                type="button"
+                data-query="${escapeHtml(targetQuery)}"
+                class="match-switch-btn rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                  isCurrent
+                    ? 'bg-amber-600 text-white shadow-sm'
+                    : 'bg-white text-amber-900 ring-1 ring-amber-300 hover:bg-amber-100'
+                }"
+              >
+                ${escapeHtml(m.student)} (${escapeHtml(m.roll_no !== 'N/A' ? m.roll_no : m.email)})
+              </button>
+            `;
+          })
+          .join('');
+      } else {
+        el.partialMatchBanner.classList.add('hidden');
+        el.partialMatchList.innerHTML = '';
+      }
+
+      // Profile header
+      el.studentAvatar.textContent = getInitials(profile.student);
+      el.profileName.textContent = profile.student || 'N/A';
+      el.profileEmail.textContent = profile.email || 'N/A';
+      el.profileRollBadge.textContent = profile.roll_no || 'N/A';
+      el.profileIdBadge.textContent = profile.id || 'N/A';
+
+      // Profile grid fields
+      const fields = [
+        ['Roll Number', profile.roll_no],
+        ['Email ID', profile.email],
+        ['Student ID', profile.id],
+        ['College', profile.college],
+        ['Course', profile.course],
+        ['Branch', profile.branch],
+        ['Section', profile.section],
+        ['Year / Semester', formatYearSem(profile.year, profile.semester)],
+        ['PS ID', profile.ps_id],
+        ['PS Name', profile.ps_name],
+        ['Team', profile.team],
+      ];
+
+      el.profileGrid.innerHTML = fields
+        .map(
+          ([label, value]) => `
+            <div>
+              <dt class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">${escapeHtml(label)}</dt>
+              <dd class="mt-1 break-words text-sm font-medium text-slate-800">${formatDisplayVal(value)}</dd>
+            </div>
+          `
+        )
+        .join('');
+
+      // KPI Summary
+      const pct = Number(summary.attendance_percentage || 0);
+      el.kpiTotal.textContent = summary.total_sessions;
+      el.kpiPresent.textContent = summary.sessions_present;
+      el.kpiAbsent.textContent = summary.sessions_absent;
+      el.kpiPct.textContent = `${pct}%`;
+      el.kpiPctBar.style.width = `${Math.min(100, Math.max(0, pct))}%`;
+      el.kpiAttendedHours.textContent = summary.attended_hours;
+      el.kpiTotalHours.textContent = summary.total_hours;
+
+      el.kpiPctBar.className = 'h-full rounded-full transition-all duration-500';
+      el.kpiPctBadge.className = 'rounded-full px-2 py-0.5 text-[11px] font-semibold';
+
+      if (pct >= 75) {
+        el.kpiPctBar.classList.add('bg-emerald-500');
+        el.kpiPctBadge.classList.add('bg-emerald-100', 'text-emerald-700');
+        el.kpiPctBadge.textContent = 'Good';
+      } else if (pct >= 50) {
+        el.kpiPctBar.classList.add('bg-amber-500');
+        el.kpiPctBadge.classList.add('bg-amber-100', 'text-amber-700');
+        el.kpiPctBadge.textContent = 'Moderate';
+      } else {
+        el.kpiPctBar.classList.add('bg-rose-500');
+        el.kpiPctBadge.classList.add('bg-rose-100', 'text-rose-700');
+        el.kpiPctBadge.textContent = 'Low';
+      }
+
+      // Session-by-Session Table
+      el.tableCountBadge.textContent = `${sessions.length} session${sessions.length === 1 ? '' : 's'}`;
+      el.sessionsTableBody.innerHTML = sessions
+        .map((sess, index) => {
+          const statusPill = sess.present
+            ? '<span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-200"><span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>Present</span>'
+            : '<span class="inline-flex items-center gap-1.5 rounded-full bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-700 ring-1 ring-rose-200"><span class="h-1.5 w-1.5 rounded-full bg-rose-500"></span>Absent</span>';
+
+          return `
+            <tr class="transition hover:bg-slate-50/80">
+              <td class="px-6 py-3.5 text-xs font-semibold tabular-nums text-slate-400">${index + 1}</td>
+              <td class="px-6 py-3.5 font-medium text-slate-900">${escapeHtml(sess.session_name)}</td>
+              <td class="px-6 py-3.5">${statusPill}</td>
+              <td class="px-6 py-3.5 text-right tabular-nums text-slate-600">${sess.session_hours} hrs</td>
+              <td class="px-6 py-3.5 text-right font-semibold tabular-nums ${
+                sess.present ? 'text-emerald-700' : 'text-slate-400'
+              }">${sess.attended_hours} hrs</td>
+            </tr>
+          `;
+        })
+        .join('');
+    }
+
+    function formatYearSem(year, sem) {
+      const hasYear = year && year !== 'N/A';
+      const hasSem = sem && sem !== 'N/A';
+      if (!hasYear && !hasSem) return 'N/A';
+      if (hasYear && hasSem) return `Year ${year} / Sem ${sem}`;
+      return hasYear ? `Year ${year}` : `Sem ${sem}`;
+    }
+
+    // Event Listeners
+    el.sessionsBadgeBtn.addEventListener('click', () => {
+      el.sessionsDrawer.classList.toggle('hidden');
+    });
+
+    el.searchInput.addEventListener('input', () => {
+      el.clearInputBtn.classList.toggle('hidden', !el.searchInput.value.trim());
+    });
+
+    el.clearInputBtn.addEventListener('click', () => {
+      el.searchInput.value = '';
+      el.clearInputBtn.classList.add('hidden');
+      el.searchInput.focus();
+    });
+
+    el.resetSearchBtn.addEventListener('click', () => {
+      el.searchInput.value = '';
+      el.clearInputBtn.classList.add('hidden');
+      el.notFoundState.classList.add('hidden');
+      el.initialState.classList.remove('hidden');
+      el.searchInput.focus();
+    });
+
+    el.searchForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      runSearch(el.searchInput.value);
+    });
+
+    el.partialMatchList.addEventListener('click', (e) => {
+      const btn = e.target.closest('.match-switch-btn');
+      if (!btn) return;
+      const target = btn.getAttribute('data-query');
+      if (target) {
+        el.searchInput.value = target;
+        runSearch(target);
+      }
+    });
+
+    el.printBtn.addEventListener('click', () => {
+      window.print();
+    });
+
+    el.syncBtn.addEventListener('click', async () => {
+      el.syncBtn.disabled = true;
+      el.syncIcon.classList.add('animate-spin');
+      el.syncBtnText.textContent = 'Syncing...';
+
+      try {
+        const res = await fetch('/api/sync', { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok || data.status !== 'ok') {
+          throw new Error(data.message || 'Sync failed');
+        }
+        await loadSessionsMeta();
+        showToast(data.message || 'Sheets synced successfully from Drive.');
+        if (state.lastQuery && !el.resultsSection.classList.contains('hidden')) {
+          await runSearch(state.lastQuery);
+        }
+      } catch (err) {
+        showToast(err.message || 'Failed to sync from Google Drive.', 'error');
+      } finally {
+        el.syncBtn.disabled = false;
+        el.syncIcon.classList.remove('animate-spin');
+        el.syncBtnText.textContent = 'Sync from Drive';
+      }
+    });
+
+    // Boot
+    loadSessionsMeta();
+  </script>
+</body>
+</html>
