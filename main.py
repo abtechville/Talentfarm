@@ -29,7 +29,7 @@ BASE_DIR = Path(__file__).resolve().parent
 INDEX_HTML_PATH = BASE_DIR / "index.html"
 ASSETS_DIR = BASE_DIR / "assets"
 
-DRIVE_FOLDER_ID = "1HDeS1Xe7aEIwP-L0Z19xJBYtrXT3H4En"
+DRIVE_FOLDER_ID = "1bAFfQaTPAHwEBzQD-EP2-1YenusKcV6h"
 DRIVE_FOLDER_URL = f"https://drive.google.com/drive/folders/{DRIVE_FOLDER_ID}"
 SYNC_INTERVAL_SECONDS = 10
 SYNC_COOLDOWN_SECONDS = 8.0
