@@ -496,8 +496,8 @@
         if (has_duplicates) {
           el.matchesTitle.textContent =
             duplicate_type === 'email'
-              ? `Duplicate records detected (${matches.length} roll numbers share ${profile.email.split(',')[0]})`
-              : `Duplicate records detected (${matches.length} email entries share Roll No. ${profile.roll_no.split(',')[0]})`;
+              ? `Duplicate records detected (${matches.length} entries share ${profile.email.split(',')[0]})`
+              : `Duplicate records detected (${matches.length} entries share Roll No. ${profile.roll_no.split(',')[0]})`;
           el.combinedToggleBtn.classList.remove('hidden');
           el.combinedToggleBtn.textContent = combined ? 'Viewing Combined Attendance' : 'Combine All Duplicate Records';
           el.combinedToggleBtn.className =

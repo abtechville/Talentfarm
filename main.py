@@ -393,6 +393,11 @@ def clean_cell(val: Any) -> str:
     return text
 
 
+def normalize_name_key(val: str) -> str:
+    """Normalize student name for composite identity keys."""
+    return re.sub(r"\s+", " ", val.strip()).lower()
+
+
 def normalize_roll_lookup(val: str) -> str:
     """Normalize a roll number string for indexing and searching."""
     text = val.strip()
@@ -678,24 +683,22 @@ def load_sheets_into_memory() -> dict[str, Any]:
 
         for email, roll_no, row_profile, total_sess, sess_att, sess_hrs, att_hrs in sheet["rows"]:
             roll_key = roll_no.lower()
+            name_key = normalize_name_key(row_profile.get("student", ""))
 
-            if email and roll_key:
-                primary_key = f"{email}||{roll_key}"
-                # Merge an earlier email-only or roll-only record if it has no conflicting pair yet.
-                email_only_key = f"{email}||"
-                roll_only_key = f"||{roll_key}"
-                if email_only_key in students and len(email_index.get(email, [])) == 1 and primary_key not in students:
-                    students[primary_key] = students.pop(email_only_key)
-                    email_index[email] = [primary_key]
-                elif roll_only_key in students and len(roll_index.get(roll_key, [])) == 1 and primary_key not in students:
-                    students[primary_key] = students.pop(roll_only_key)
-                    roll_index[roll_key] = [primary_key]
-            elif email:
-                existing = email_index.get(email, [])
-                primary_key = existing[0] if existing else f"{email}||"
+            if email or roll_key:
+                primary_key = f"{email}||{roll_key}||{name_key}"
+                # Merge earlier partial keys (missing roll or missing email) only when unambiguous.
+                if email and roll_key:
+                    email_only_key = f"{email}||||{name_key}"
+                    roll_only_key = f"||{roll_key}||{name_key}"
+                    if email_only_key in students and len(email_index.get(email, [])) == 1 and primary_key not in students:
+                        students[primary_key] = students.pop(email_only_key)
+                        email_index[email] = [primary_key]
+                    elif roll_only_key in students and len(roll_index.get(roll_key, [])) == 1 and primary_key not in students:
+                        students[primary_key] = students.pop(roll_only_key)
+                        roll_index[roll_key] = [primary_key]
             else:
-                existing = roll_index.get(roll_key, [])
-                primary_key = existing[0] if existing else f"||{roll_key}"
+                continue
 
             if primary_key not in students:
                 students[primary_key] = {
