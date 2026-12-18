@@ -807,7 +807,11 @@ app = FastAPI(title="Session Attendance Lookup Portal", lifespan=lifespan)
 @app.get("/")
 async def serve_frontend():
     if INDEX_HTML_PATH.exists():
-        return FileResponse(INDEX_HTML_PATH, media_type="text/html")
+        return FileResponse(
+            INDEX_HTML_PATH,
+            media_type="text/html",
+            headers={"Cache-Control": "no-cache, no-store, must-revalidate"},
+        )
     return HTMLResponse("<h1>index.html not found</h1>", status_code=500)
 
 
