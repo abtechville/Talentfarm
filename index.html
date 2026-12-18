@@ -133,7 +133,7 @@
               id="searchInput"
               type="text"
               autocomplete="off"
-              placeholder="Enter Roll Number or Email ID..."
+              placeholder="Enter Email ID, Roll Number, or Student ID..."
               class="w-full bg-transparent py-2.5 pr-2 text-base font-medium text-slate-900 placeholder-slate-400 focus:outline-none"
             />
             <button
@@ -498,6 +498,8 @@
           el.matchesTitle.textContent =
             duplicate_type === 'email'
               ? `Duplicate records detected (${matches.length} entries share ${profile.email.split(',')[0]})`
+              : duplicate_type === 'id'
+              ? `Duplicate records detected (${matches.length} entries share ID ${profile.id.split(',')[0]})`
               : `Duplicate records detected (${matches.length} entries share Roll No. ${profile.roll_no.split(',')[0]})`;
           el.combinedToggleBtn.classList.remove('hidden');
           el.combinedToggleBtn.textContent = combined ? 'Viewing Combined Attendance' : 'Combine All Duplicate Records';
@@ -517,6 +519,8 @@
             const label =
               duplicate_type === 'email'
                 ? `${m.student} • Roll ${m.roll_no} (${m.sessions_present}/${m.total_sessions})`
+                : duplicate_type === 'id'
+                ? `${m.student} • Roll ${m.roll_no} • ${m.email} (${m.sessions_present}/${m.total_sessions})`
                 : has_duplicates
                 ? `${m.student} • ${m.email} (${m.sessions_present}/${m.total_sessions})`
                 : `${m.student} (${m.roll_no !== 'N/A' ? m.roll_no : m.email}) • ${m.sessions_present}/${m.total_sessions}`;

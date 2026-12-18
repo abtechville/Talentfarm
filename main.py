@@ -82,6 +82,7 @@ class AttendanceStore:
         self.students: dict[str, dict[str, Any]] = {}
         self.email_index: dict[str, list[str]] = {}
         self.roll_index: dict[str, list[str]] = {}
+        self.id_index: dict[str, list[str]] = {}
 
     def replace(
         self,
@@ -90,6 +91,7 @@ class AttendanceStore:
         students: dict[str, dict[str, Any]],
         email_index: dict[str, list[str]],
         roll_index: dict[str, list[str]],
+        id_index: dict[str, list[str]],
     ) -> None:
         with self._lock:
             self.sessions = sessions
@@ -97,6 +99,7 @@ class AttendanceStore:
             self.students = students
             self.email_index = email_index
             self.roll_index = roll_index
+            self.id_index = id_index
             self.loaded = True
             self.last_synced_epoch = time.time()
 
@@ -139,6 +142,7 @@ class AttendanceStore:
 
         q_lower = cleaned_query.lower()
         q_roll = normalize_roll_lookup(cleaned_query)
+        q_id = normalize_roll_lookup(cleaned_query)
 
         with self._lock:
             matched_keys: list[str] = []
@@ -165,38 +169,11 @@ class AttendanceStore:
                 if len(matched_keys) > 1:
                     has_duplicates = True
                     duplicate_type = "roll"
-            else:
-                match_type = "partial"
-                candidates: list[tuple[int, str, str]] = []
-                for key, record in self.students.items():
-                    profile = record["profile"]
-                    email_val = profile["email"].lower()
-                    roll_val = profile["roll_no"].lower()
-                    id_val = profile["id"].lower()
-
-                    if q_lower in email_val or q_roll in roll_val or q_lower == id_val:
-                        rank = 0 if (email_val.startswith(q_lower) or roll_val.startswith(q_roll)) else 1
-                        candidates.append((rank, profile["student"].lower(), key))
-
-                candidates.sort(key=lambda item: (item[0], item[1]))
-                matched_keys = [item[2] for item in candidates[:15]]
+            elif q_id in self.id_index:
+                matched_keys = list(self.id_index[q_id])
                 if len(matched_keys) > 1:
-                    distinct_rolls = {
-                        self.students[k]["profile"]["roll_no"].lower()
-                        for k in matched_keys
-                        if self.students[k]["profile"]["roll_no"]
-                    }
-                    distinct_emails = {
-                        self.students[k]["profile"]["email"].lower()
-                        for k in matched_keys
-                        if self.students[k]["profile"]["email"]
-                    }
-                    if len(distinct_rolls) == 1:
-                        has_duplicates = True
-                        duplicate_type = "roll"
-                    elif len(distinct_emails) == 1:
-                        has_duplicates = True
-                        duplicate_type = "email"
+                    has_duplicates = True
+                    duplicate_type = "id"
 
             if not matched_keys:
                 return {
@@ -602,6 +579,8 @@ def _parse_single_workbook(xlsx_path: Path) -> dict[str, Any] | None:
                     row_profile[field] = email
                 elif field == "roll_no":
                     row_profile[field] = roll_no
+                elif field == "id":
+                    row_profile[field] = normalize_roll(raw_row[idx]) if idx is not None and idx < row_len else ""
                 elif idx is not None and idx < row_len:
                     row_profile[field] = clean_cell(raw_row[idx])
                 else:
@@ -651,12 +630,12 @@ def load_sheets_into_memory() -> dict[str, Any]:
         SHEETS_DIR.mkdir(parents=True, exist_ok=True)
     except OSError as exc:
         logger.warning("Could not create sheets directory %s: %s", SHEETS_DIR, exc)
-        store.replace(sessions=[], session_defaults={}, students={}, email_index={}, roll_index={})
+        store.replace(sessions=[], session_defaults={}, students={}, email_index={}, roll_index={}, id_index={})
         return {"total_sessions": 0, "total_students": 0, "sessions": []}
 
     xlsx_files = sorted(SHEETS_DIR.glob("*.xlsx"), key=lambda p: clean_session_name(p.name).lower())
     if not xlsx_files:
-        store.replace(sessions=[], session_defaults={}, students={}, email_index={}, roll_index={})
+        store.replace(sessions=[], session_defaults={}, students={}, email_index={}, roll_index={}, id_index={})
         return {"total_sessions": 0, "total_students": 0, "sessions": []}
 
     with ThreadPoolExecutor(max_workers=min(4, len(xlsx_files))) as pool:
@@ -667,6 +646,7 @@ def load_sheets_into_memory() -> dict[str, Any]:
     students: dict[str, dict[str, Any]] = {}
     email_index: dict[str, list[str]] = {}
     roll_index: dict[str, list[str]] = {}
+    id_index: dict[str, list[str]] = {}
 
     for sheet in parsed_sheets:
         if sheet is None:
@@ -721,6 +701,12 @@ def load_sheets_into_memory() -> dict[str, Any]:
                 if primary_key not in keys_for_roll:
                     keys_for_roll.append(primary_key)
 
+            id_key = row_profile.get("id", "").lower()
+            if id_key:
+                keys_for_id = id_index.setdefault(id_key, [])
+                if primary_key not in keys_for_id:
+                    keys_for_id.append(primary_key)
+
             existing_att = students[primary_key]["attendance"].get(session_name)
             if existing_att is None:
                 students[primary_key]["attendance"][session_name] = {
@@ -741,6 +727,7 @@ def load_sheets_into_memory() -> dict[str, Any]:
         students=students,
         email_index=email_index,
         roll_index=roll_index,
+        id_index=id_index,
     )
     logger.info("Loaded %d session(s) and %d unique record(s).", len(sessions), len(students))
     return {
