@@ -28,7 +28,7 @@
       font-family: 'Jost', ui-sans-serif, system-ui, -apple-system, sans-serif;
       background-color: #f8fafc;
       background-image:
-        radial-gradient(at 15% 0%, rgba(249, 115, 22, 0.08) 0px, transparent 45%),
+        radial-gradient(at 15% 0%, rgba(239, 68, 68, 0.08) 0px, transparent 45%),
         radial-gradient(at 85% 0%, rgba(16, 185, 129, 0.08) 0px, transparent 45%);
     }
 
@@ -77,15 +77,15 @@
     }
   </style>
 </head>
-<body class="min-h-screen text-slate-900 antialiased selection:bg-orange-100 selection:text-orange-900">
+<body class="min-h-screen text-slate-900 antialiased selection:bg-red-100 selection:text-red-900">
   <!-- Top Navbar -->
   <header class="no-print sticky top-0 z-30 border-b border-slate-200/70 bg-white/85 backdrop-blur-lg">
     <div class="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
       <a href="/" class="flex items-center gap-3.5 transition hover:opacity-90">
         <img
-          src="/assets/idealabs-logo.jpg"
-          alt="iDEALABS"
-          class="h-10 w-10 rounded-xl object-cover shadow-sm ring-1 ring-slate-200"
+          src="/assets/techno-india-logo.jpg"
+          alt="Techno India Group"
+          class="h-9 w-auto rounded-lg object-contain shadow-sm ring-1 ring-slate-200 sm:h-10"
         />
         <span class="h-6 w-px bg-slate-200" aria-hidden="true"></span>
         <img
@@ -112,7 +112,7 @@
     <!-- Elevated Hero Search Banner -->
     <section class="no-print relative overflow-hidden rounded-3xl bg-slate-950 px-5 py-10 shadow-xl shadow-slate-900/10 sm:px-10 sm:py-14">
       <!-- Ambient Brand Glows -->
-      <div class="pointer-events-none absolute -left-20 -top-20 h-72 w-72 rounded-full bg-orange-500/20 blur-3xl"></div>
+      <div class="pointer-events-none absolute -left-20 -top-20 h-72 w-72 rounded-full bg-red-500/20 blur-3xl"></div>
       <div class="pointer-events-none absolute -bottom-24 -right-20 h-80 w-80 rounded-full bg-emerald-500/20 blur-3xl"></div>
       <div class="hero-grid pointer-events-none absolute inset-0 opacity-40"></div>
 
@@ -122,8 +122,8 @@
         </h1>
 
         <form id="searchForm" class="mt-7">
-          <div class="group relative flex items-center rounded-2xl border border-white/15 bg-white p-2 shadow-2xl shadow-black/30 transition focus-within:border-orange-400 focus-within:ring-4 focus-within:ring-orange-500/20">
-            <div class="pointer-events-none pl-3.5 pr-2.5 text-slate-400 group-focus-within:text-orange-500">
+          <div class="group relative flex items-center rounded-2xl border border-white/15 bg-white p-2 shadow-2xl shadow-black/30 transition focus-within:border-red-400 focus-within:ring-4 focus-within:ring-red-500/20">
+            <div class="pointer-events-none pl-3.5 pr-2.5 text-slate-400 group-focus-within:text-red-500">
               <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
               </svg>
@@ -148,7 +148,7 @@
             <button
               id="searchBtn"
               type="submit"
-              class="inline-flex shrink-0 items-center gap-2 rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 px-6 py-3 text-sm font-semibold text-white shadow-md shadow-orange-500/25 transition hover:from-orange-600 hover:to-amber-600 focus:outline-none focus:ring-2 focus:ring-orange-400 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+              class="inline-flex shrink-0 items-center gap-2 rounded-xl bg-gradient-to-r from-red-600 to-rose-600 px-6 py-3 text-sm font-semibold text-white shadow-md shadow-red-600/25 transition hover:from-red-700 hover:to-rose-700 focus:outline-none focus:ring-2 focus:ring-red-400 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
             >
               <svg id="searchSpinner" class="hidden h-4 w-4 animate-spin" fill="none" viewBox="0 0 24 24">
                 <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
@@ -183,10 +183,9 @@
 
     <!-- Student Result Container -->
     <section id="resultsSection" class="animate-fade-up mt-8 hidden space-y-6">
-      <!-- Print-only Header -->
       <div class="print-header hidden items-center justify-between border-b border-slate-300 pb-4">
         <div class="flex items-center gap-3.5">
-          <img src="/assets/idealabs-logo.jpg" alt="iDEALABS" class="h-9 w-9 rounded-lg object-cover" />
+          <img src="/assets/techno-india-logo.jpg" alt="Techno India Group" class="h-9 w-auto rounded-lg object-contain" />
           <img src="/assets/talentfarm-logo.png" alt="Talentfarm.ai" class="h-6 w-auto object-contain" />
           <div class="border-l border-slate-300 pl-3.5">
             <h1 class="text-lg font-bold text-slate-900">Session Attendance Report</h1>
@@ -239,7 +238,7 @@
 
       <!-- Student Profile Card -->
       <div class="print-card overflow-hidden rounded-3xl border border-slate-200/90 bg-white shadow-lg shadow-slate-200/50">
-        <div class="h-1.5 w-full bg-gradient-to-r from-orange-500 via-amber-400 to-emerald-500"></div>
+        <div class="h-1.5 w-full bg-gradient-to-r from-red-600 via-amber-400 to-emerald-500"></div>
         <div class="border-b border-slate-100 bg-gradient-to-r from-slate-50/90 to-white px-6 py-5">
           <div class="flex flex-wrap items-center justify-between gap-4">
             <div class="flex items-center gap-4">
@@ -372,6 +371,7 @@
 
     const state = {
       lastQuery: '',
+      selectedKey: '',
       combined: false,
       isBgSyncing: false,
     };
@@ -436,7 +436,7 @@
       return escapeHtml(val);
     }
 
-    async function runSearch(query, { silent = false, combined = state.combined } = {}) {
+    async function runSearch(query, { silent = false, selectedKey = state.selectedKey, combined = state.combined } = {}) {
       const trimmed = query.trim();
       if (!trimmed) {
         if (!silent) el.searchInput.focus();
@@ -444,6 +444,7 @@
       }
 
       state.lastQuery = trimmed;
+      state.selectedKey = selectedKey || '';
       state.combined = combined;
 
       if (!silent) {
@@ -452,8 +453,10 @@
       }
 
       try {
-        const url = `/api/search?q=${encodeURIComponent(trimmed)}${combined ? '&combined=true' : ''}`;
-        const res = await fetch(url);
+        const params = new URLSearchParams({ q: trimmed });
+        if (state.selectedKey) params.set('key', state.selectedKey);
+        if (combined) params.set('combined', 'true');
+        const res = await fetch(`/api/search?${params.toString()}`);
         if (!res.ok) throw new Error('Search request failed');
         const data = await res.json();
 
@@ -482,7 +485,7 @@
     }
 
     function renderResults(data) {
-      const { profile, summary, sessions, matches, query, has_duplicates, combined } = data;
+      const { profile, summary, sessions, matches, query, has_duplicates, duplicate_type, selected_key, combined } = data;
 
       el.matchedQueryLabel.textContent = query;
       el.printTimestamp.textContent = `Printed ${new Date().toLocaleString()}`;
@@ -491,7 +494,10 @@
         el.matchesBanner.classList.remove('hidden');
 
         if (has_duplicates) {
-          el.matchesTitle.textContent = `Duplicate records detected (${matches.length} email entries share Roll No. ${profile.roll_no})`;
+          el.matchesTitle.textContent =
+            duplicate_type === 'email'
+              ? `Duplicate records detected (${matches.length} roll numbers share ${profile.email.split(',')[0]})`
+              : `Duplicate records detected (${matches.length} email entries share Roll No. ${profile.roll_no.split(',')[0]})`;
           el.combinedToggleBtn.classList.remove('hidden');
           el.combinedToggleBtn.textContent = combined ? 'Viewing Combined Attendance' : 'Combine All Duplicate Records';
           el.combinedToggleBtn.className =
@@ -506,22 +512,21 @@
 
         el.matchesList.innerHTML = matches
           .map((m) => {
-            const targetQuery = m.email !== 'N/A' ? m.email : m.roll_no;
-            const isCurrent = !combined && (
-              (m.email !== 'N/A' && m.email === profile.email) ||
-              (m.roll_no !== 'N/A' && m.roll_no === profile.roll_no && !has_duplicates)
-            );
-            const label = has_duplicates
-              ? `${m.student} • ${m.email} (${m.sessions_present}/${m.total_sessions})`
-              : `${m.student} (${m.roll_no !== 'N/A' ? m.roll_no : m.email}) • ${m.sessions_present}/${m.total_sessions}`;
+            const isCurrent = !combined && m.key === selected_key;
+            const label =
+              duplicate_type === 'email'
+                ? `${m.student} • Roll ${m.roll_no} (${m.sessions_present}/${m.total_sessions})`
+                : has_duplicates
+                ? `${m.student} • ${m.email} (${m.sessions_present}/${m.total_sessions})`
+                : `${m.student} (${m.roll_no !== 'N/A' ? m.roll_no : m.email}) • ${m.sessions_present}/${m.total_sessions}`;
 
             return `
               <button
                 type="button"
-                data-query="${escapeHtml(targetQuery)}"
+                data-key="${escapeHtml(m.key)}"
                 class="match-switch-btn rounded-xl px-3.5 py-1.5 text-xs font-medium transition ${
                   isCurrent
-                    ? 'bg-orange-500 text-white shadow-sm'
+                    ? 'bg-red-600 text-white shadow-sm'
                     : 'bg-white text-amber-950 ring-1 ring-amber-300/80 hover:bg-amber-100/70'
                 }"
               >
@@ -657,6 +662,7 @@
 
     el.resetSearchBtn.addEventListener('click', () => {
       state.lastQuery = '';
+      state.selectedKey = '';
       state.combined = false;
       el.searchInput.value = '';
       el.clearInputBtn.classList.add('hidden');
@@ -666,25 +672,26 @@
 
     el.searchForm.addEventListener('submit', (e) => {
       e.preventDefault();
+      state.selectedKey = '';
       state.combined = false;
-      runSearch(el.searchInput.value, { combined: false });
+      runSearch(el.searchInput.value, { selectedKey: '', combined: false });
     });
 
     el.matchesList.addEventListener('click', (e) => {
       const btn = e.target.closest('.match-switch-btn');
       if (!btn) return;
-      const target = btn.getAttribute('data-query');
-      if (target) {
-        el.searchInput.value = target;
+      const targetKey = btn.getAttribute('data-key');
+      if (targetKey && state.lastQuery) {
+        state.selectedKey = targetKey;
         state.combined = false;
-        runSearch(target, { combined: false });
+        runSearch(state.lastQuery, { selectedKey: targetKey, combined: false });
       }
     });
 
     el.combinedToggleBtn.addEventListener('click', () => {
       if (!state.lastQuery) return;
       const nextCombined = !state.combined;
-      runSearch(state.lastQuery, { combined: nextCombined });
+      runSearch(state.lastQuery, { selectedKey: state.selectedKey, combined: nextCombined });
     });
 
     el.printBtn.addEventListener('click', () => window.print());

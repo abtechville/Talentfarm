@@ -29,7 +29,7 @@ BASE_DIR = Path(__file__).resolve().parent
 INDEX_HTML_PATH = BASE_DIR / "index.html"
 ASSETS_DIR = BASE_DIR / "assets"
 
-DRIVE_FOLDER_ID = "1bAFfQaTPAHwEBzQD-EP2-1YenusKcV6h"
+DRIVE_FOLDER_ID = "1HDeS1Xe7aEIwP-L0Z19xJBYtrXT3H4En"
 DRIVE_FOLDER_URL = f"https://drive.google.com/drive/folders/{DRIVE_FOLDER_ID}"
 SYNC_INTERVAL_SECONDS = 10
 SYNC_COOLDOWN_SECONDS = 8.0
@@ -80,6 +80,7 @@ class AttendanceStore:
         self.sessions: list[str] = []
         self.session_defaults: dict[str, dict[str, float]] = {}
         self.students: dict[str, dict[str, Any]] = {}
+        self.email_index: dict[str, list[str]] = {}
         self.roll_index: dict[str, list[str]] = {}
 
     def replace(
@@ -87,12 +88,14 @@ class AttendanceStore:
         sessions: list[str],
         session_defaults: dict[str, dict[str, float]],
         students: dict[str, dict[str, Any]],
+        email_index: dict[str, list[str]],
         roll_index: dict[str, list[str]],
     ) -> None:
         with self._lock:
             self.sessions = sessions
             self.session_defaults = session_defaults
             self.students = students
+            self.email_index = email_index
             self.roll_index = roll_index
             self.loaded = True
             self.last_synced_epoch = time.time()
@@ -117,7 +120,7 @@ class AttendanceStore:
             if attendance_map.get(sess, {}).get("sessions_attended", 0.0) > 0
         )
 
-    def search(self, query: str, combined: bool = False) -> dict[str, Any]:
+    def search(self, query: str, selected_key: str | None = None, combined: bool = False) -> dict[str, Any]:
         cleaned_query = query.strip()
         if not cleaned_query:
             return {
@@ -125,7 +128,9 @@ class AttendanceStore:
                 "query": query,
                 "match_type": None,
                 "has_duplicates": False,
+                "duplicate_type": None,
                 "combined": False,
+                "selected_key": None,
                 "matches": [],
                 "profile": None,
                 "summary": None,
@@ -139,18 +144,27 @@ class AttendanceStore:
             matched_keys: list[str] = []
             match_type = "exact"
             has_duplicates = False
+            duplicate_type: str | None = None
 
-            if q_lower in self.students:
-                matched_keys = [q_lower]
-                roll_val = self.students[q_lower]["profile"]["roll_no"].lower()
-                if roll_val and roll_val in self.roll_index:
-                    for sibling_key in self.roll_index[roll_val]:
-                        if sibling_key not in matched_keys:
-                            matched_keys.append(sibling_key)
-                    has_duplicates = len(matched_keys) > 1
+            if q_lower in self.email_index:
+                matched_keys = list(self.email_index[q_lower])
+                if len(matched_keys) > 1:
+                    has_duplicates = True
+                    duplicate_type = "email"
+                else:
+                    roll_val = self.students[matched_keys[0]]["profile"]["roll_no"].lower()
+                    if roll_val and roll_val in self.roll_index:
+                        for sibling_key in self.roll_index[roll_val]:
+                            if sibling_key not in matched_keys:
+                                matched_keys.append(sibling_key)
+                        if len(matched_keys) > 1:
+                            has_duplicates = True
+                            duplicate_type = "roll"
             elif q_roll in self.roll_index:
                 matched_keys = list(self.roll_index[q_roll])
-                has_duplicates = len(matched_keys) > 1
+                if len(matched_keys) > 1:
+                    has_duplicates = True
+                    duplicate_type = "roll"
             else:
                 match_type = "partial"
                 candidates: list[tuple[int, str, str]] = []
@@ -166,12 +180,23 @@ class AttendanceStore:
 
                 candidates.sort(key=lambda item: (item[0], item[1]))
                 matched_keys = [item[2] for item in candidates[:15]]
-                distinct_rolls = {
-                    self.students[k]["profile"]["roll_no"].lower()
-                    for k in matched_keys
-                    if self.students[k]["profile"]["roll_no"]
-                }
-                has_duplicates = len(matched_keys) > 1 and len(distinct_rolls) == 1
+                if len(matched_keys) > 1:
+                    distinct_rolls = {
+                        self.students[k]["profile"]["roll_no"].lower()
+                        for k in matched_keys
+                        if self.students[k]["profile"]["roll_no"]
+                    }
+                    distinct_emails = {
+                        self.students[k]["profile"]["email"].lower()
+                        for k in matched_keys
+                        if self.students[k]["profile"]["email"]
+                    }
+                    if len(distinct_rolls) == 1:
+                        has_duplicates = True
+                        duplicate_type = "roll"
+                    elif len(distinct_emails) == 1:
+                        has_duplicates = True
+                        duplicate_type = "email"
 
             if not matched_keys:
                 return {
@@ -179,41 +204,57 @@ class AttendanceStore:
                     "query": cleaned_query,
                     "match_type": None,
                     "has_duplicates": False,
+                    "duplicate_type": None,
                     "combined": False,
+                    "selected_key": None,
                     "matches": [],
                     "profile": None,
                     "summary": None,
                     "sessions": [],
                 }
 
+            active_key = selected_key if (selected_key and selected_key in matched_keys) else matched_keys[0]
             return self._build_student_payload(
                 matched_keys=matched_keys,
+                active_key=active_key,
                 query=cleaned_query,
                 match_type=match_type,
                 has_duplicates=has_duplicates,
+                duplicate_type=duplicate_type,
                 combined=combined and has_duplicates,
             )
 
     def _build_student_payload(
         self,
         matched_keys: list[str],
+        active_key: str,
         query: str,
         match_type: str,
         has_duplicates: bool,
+        duplicate_type: str | None,
         combined: bool,
     ) -> dict[str, Any]:
-        primary_key = matched_keys[0]
-        target_keys = matched_keys if combined else [primary_key]
+        target_keys = matched_keys if combined else [active_key]
 
-        raw_profile = dict(self.students[primary_key]["profile"])
+        raw_profile = dict(self.students[active_key]["profile"])
         if combined:
-            emails = [
-                self.students[k]["profile"]["email"]
-                for k in target_keys
-                if self.students[k]["profile"]["email"]
-            ]
+            emails = []
+            rolls = []
+            names = []
+            for k in target_keys:
+                p = self.students[k]["profile"]
+                if p["email"] and p["email"] not in emails:
+                    emails.append(p["email"])
+                if p["roll_no"] and p["roll_no"] not in rolls:
+                    rolls.append(p["roll_no"])
+                if p["student"] and p["student"] not in names:
+                    names.append(p["student"])
             if emails:
                 raw_profile["email"] = ", ".join(emails)
+            if rolls:
+                raw_profile["roll_no"] = ", ".join(rolls)
+            if names:
+                raw_profile["student"] = ", ".join(names)
             for field, _ in PROFILE_COLUMN_MAP:
                 if not raw_profile[field]:
                     for k in target_keys:
@@ -280,6 +321,7 @@ class AttendanceStore:
 
         matches = [
             {
+                "key": k,
                 "student": self.students[k]["profile"]["student"] or "N/A",
                 "email": self.students[k]["profile"]["email"] or "N/A",
                 "roll_no": self.students[k]["profile"]["roll_no"] or "N/A",
@@ -294,7 +336,9 @@ class AttendanceStore:
             "query": query,
             "match_type": match_type,
             "has_duplicates": has_duplicates,
+            "duplicate_type": duplicate_type,
             "combined": combined,
+            "selected_key": active_key,
             "matches": matches,
             "profile": profile,
             "summary": {
@@ -602,12 +646,12 @@ def load_sheets_into_memory() -> dict[str, Any]:
         SHEETS_DIR.mkdir(parents=True, exist_ok=True)
     except OSError as exc:
         logger.warning("Could not create sheets directory %s: %s", SHEETS_DIR, exc)
-        store.replace(sessions=[], session_defaults={}, students={}, roll_index={})
+        store.replace(sessions=[], session_defaults={}, students={}, email_index={}, roll_index={})
         return {"total_sessions": 0, "total_students": 0, "sessions": []}
 
     xlsx_files = sorted(SHEETS_DIR.glob("*.xlsx"), key=lambda p: clean_session_name(p.name).lower())
     if not xlsx_files:
-        store.replace(sessions=[], session_defaults={}, students={}, roll_index={})
+        store.replace(sessions=[], session_defaults={}, students={}, email_index={}, roll_index={})
         return {"total_sessions": 0, "total_students": 0, "sessions": []}
 
     with ThreadPoolExecutor(max_workers=min(4, len(xlsx_files))) as pool:
@@ -616,6 +660,7 @@ def load_sheets_into_memory() -> dict[str, Any]:
     sessions: list[str] = []
     session_defaults: dict[str, dict[str, float]] = {}
     students: dict[str, dict[str, Any]] = {}
+    email_index: dict[str, list[str]] = {}
     roll_index: dict[str, list[str]] = {}
 
     for sheet in parsed_sheets:
@@ -633,19 +678,24 @@ def load_sheets_into_memory() -> dict[str, Any]:
 
         for email, roll_no, row_profile, total_sess, sess_att, sess_hrs, att_hrs in sheet["rows"]:
             roll_key = roll_no.lower()
-            if email:
-                primary_key = email
-                if roll_key and roll_key in roll_index:
-                    # Promote any prior roll-only record only if no email record exists yet.
-                    roll_only_key = f"roll:{roll_key}"
-                    if roll_only_key in students and primary_key not in students:
-                        students[primary_key] = students.pop(roll_only_key)
-                        roll_index[roll_key] = [
-                            primary_key if k == roll_only_key else k for k in roll_index[roll_key]
-                        ]
+
+            if email and roll_key:
+                primary_key = f"{email}||{roll_key}"
+                # Merge an earlier email-only or roll-only record if it has no conflicting pair yet.
+                email_only_key = f"{email}||"
+                roll_only_key = f"||{roll_key}"
+                if email_only_key in students and len(email_index.get(email, [])) == 1 and primary_key not in students:
+                    students[primary_key] = students.pop(email_only_key)
+                    email_index[email] = [primary_key]
+                elif roll_only_key in students and len(roll_index.get(roll_key, [])) == 1 and primary_key not in students:
+                    students[primary_key] = students.pop(roll_only_key)
+                    roll_index[roll_key] = [primary_key]
+            elif email:
+                existing = email_index.get(email, [])
+                primary_key = existing[0] if existing else f"{email}||"
             else:
-                existing_keys = roll_index.get(roll_key, [])
-                primary_key = existing_keys[0] if existing_keys else f"roll:{roll_key}"
+                existing = roll_index.get(roll_key, [])
+                primary_key = existing[0] if existing else f"||{roll_key}"
 
             if primary_key not in students:
                 students[primary_key] = {
@@ -657,6 +707,11 @@ def load_sheets_into_memory() -> dict[str, Any]:
             for field, val in row_profile.items():
                 if val and not profile[field]:
                     profile[field] = val
+
+            if email:
+                keys_for_email = email_index.setdefault(email, [])
+                if primary_key not in keys_for_email:
+                    keys_for_email.append(primary_key)
 
             if roll_key:
                 keys_for_roll = roll_index.setdefault(roll_key, [])
@@ -681,9 +736,10 @@ def load_sheets_into_memory() -> dict[str, Any]:
         sessions=sessions,
         session_defaults=session_defaults,
         students=students,
+        email_index=email_index,
         roll_index=roll_index,
     )
-    logger.info("Loaded %d session(s) and %d unique student(s).", len(sessions), len(students))
+    logger.info("Loaded %d session(s) and %d unique record(s).", len(sessions), len(students))
     return {
         "total_sessions": len(sessions),
         "total_students": len(students),
@@ -774,10 +830,11 @@ async def list_sessions() -> dict[str, Any]:
 @app.get("/api/search")
 async def search_student(
     q: str = Query(..., min_length=1, description="Roll No. or Email ID"),
-    combined: bool = Query(False, description="Combine attendance across duplicate emails sharing a Roll No."),
+    key: str | None = Query(None, description="Specific duplicate record key"),
+    combined: bool = Query(False, description="Combine attendance across duplicate records"),
 ) -> dict[str, Any]:
     await ensure_loaded()
-    return store.search(q, combined=combined)
+    return store.search(q, selected_key=key, combined=combined)
 
 
 @app.post("/api/sync")
@@ -788,7 +845,7 @@ async def manual_sync() -> JSONResponse:
             status_code=200,
             content={
                 "status": "ok",
-                "message": f"Synced {stats['total_sessions']} sessions ({stats['total_students']} students).",
+                "message": f"Synced {stats['total_sessions']} sessions ({stats['total_students']} records).",
                 **stats,
             },
         )
