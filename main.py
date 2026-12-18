@@ -6,6 +6,7 @@ import re
 import shutil
 import tempfile
 import threading
+import time
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import asynccontextmanager
@@ -14,7 +15,7 @@ from typing import Any
 
 import gdown
 import openpyxl
-from fastapi import FastAPI, Query
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 
@@ -26,10 +27,14 @@ logger = logging.getLogger("attendance_portal")
 
 BASE_DIR = Path(__file__).resolve().parent
 INDEX_HTML_PATH = BASE_DIR / "index.html"
+ASSETS_DIR = BASE_DIR / "assets"
 
 DRIVE_FOLDER_ID = "1bAFfQaTPAHwEBzQD-EP2-1YenusKcV6h"
 DRIVE_FOLDER_URL = f"https://drive.google.com/drive/folders/{DRIVE_FOLDER_ID}"
+SYNC_INTERVAL_SECONDS = 10
+SYNC_COOLDOWN_SECONDS = 8.0
 
+IS_VERCEL = bool(os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV"))
 BLANK_MARKERS = {"", "nan", "none", "null", "no data", "n/a", "na"}
 
 PROFILE_COLUMN_MAP = [
@@ -51,7 +56,7 @@ PROFILE_COLUMN_MAP = [
 
 def resolve_sheets_dir() -> Path:
     """Use /tmp on serverless read-only environments (e.g. Vercel), else local sheets/."""
-    if os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV"):
+    if IS_VERCEL:
         return Path(tempfile.gettempdir()) / "talentfarm" / "sheets"
 
     local_dir = BASE_DIR / "sheets"
@@ -71,17 +76,18 @@ class AttendanceStore:
     def __init__(self) -> None:
         self._lock = threading.RLock()
         self.loaded: bool = False
+        self.last_synced_epoch: float = 0.0
         self.sessions: list[str] = []
         self.session_defaults: dict[str, dict[str, float]] = {}
         self.students: dict[str, dict[str, Any]] = {}
-        self.roll_index: dict[str, str] = {}
+        self.roll_index: dict[str, list[str]] = {}
 
     def replace(
         self,
         sessions: list[str],
         session_defaults: dict[str, dict[str, float]],
         students: dict[str, dict[str, Any]],
-        roll_index: dict[str, str],
+        roll_index: dict[str, list[str]],
     ) -> None:
         with self._lock:
             self.sessions = sessions
@@ -89,6 +95,7 @@ class AttendanceStore:
             self.students = students
             self.roll_index = roll_index
             self.loaded = True
+            self.last_synced_epoch = time.time()
 
     def is_loaded(self) -> bool:
         with self._lock:
@@ -102,13 +109,23 @@ class AttendanceStore:
         with self._lock:
             return len(self.students)
 
-    def search(self, query: str) -> dict[str, Any]:
+    def _count_present(self, key: str) -> int:
+        attendance_map = self.students[key]["attendance"]
+        return sum(
+            1
+            for sess in self.sessions
+            if attendance_map.get(sess, {}).get("sessions_attended", 0.0) > 0
+        )
+
+    def search(self, query: str, combined: bool = False) -> dict[str, Any]:
         cleaned_query = query.strip()
         if not cleaned_query:
             return {
                 "found": False,
                 "query": query,
                 "match_type": None,
+                "has_duplicates": False,
+                "combined": False,
                 "matches": [],
                 "profile": None,
                 "summary": None,
@@ -121,11 +138,19 @@ class AttendanceStore:
         with self._lock:
             matched_keys: list[str] = []
             match_type = "exact"
+            has_duplicates = False
 
             if q_lower in self.students:
                 matched_keys = [q_lower]
+                roll_val = self.students[q_lower]["profile"]["roll_no"].lower()
+                if roll_val and roll_val in self.roll_index:
+                    for sibling_key in self.roll_index[roll_val]:
+                        if sibling_key not in matched_keys:
+                            matched_keys.append(sibling_key)
+                    has_duplicates = len(matched_keys) > 1
             elif q_roll in self.roll_index:
-                matched_keys = [self.roll_index[q_roll]]
+                matched_keys = list(self.roll_index[q_roll])
+                has_duplicates = len(matched_keys) > 1
             else:
                 match_type = "partial"
                 candidates: list[tuple[int, str, str]] = []
@@ -141,36 +166,60 @@ class AttendanceStore:
 
                 candidates.sort(key=lambda item: (item[0], item[1]))
                 matched_keys = [item[2] for item in candidates[:15]]
+                distinct_rolls = {
+                    self.students[k]["profile"]["roll_no"].lower()
+                    for k in matched_keys
+                    if self.students[k]["profile"]["roll_no"]
+                }
+                has_duplicates = len(matched_keys) > 1 and len(distinct_rolls) == 1
 
             if not matched_keys:
                 return {
                     "found": False,
                     "query": cleaned_query,
                     "match_type": None,
+                    "has_duplicates": False,
+                    "combined": False,
                     "matches": [],
                     "profile": None,
                     "summary": None,
                     "sessions": [],
                 }
 
-            primary_key = matched_keys[0]
             return self._build_student_payload(
-                primary_key=primary_key,
                 matched_keys=matched_keys,
                 query=cleaned_query,
                 match_type=match_type,
+                has_duplicates=has_duplicates,
+                combined=combined and has_duplicates,
             )
 
     def _build_student_payload(
         self,
-        primary_key: str,
         matched_keys: list[str],
         query: str,
         match_type: str,
+        has_duplicates: bool,
+        combined: bool,
     ) -> dict[str, Any]:
-        record = self.students[primary_key]
-        raw_profile = record["profile"]
-        attendance_map = record["attendance"]
+        primary_key = matched_keys[0]
+        target_keys = matched_keys if combined else [primary_key]
+
+        raw_profile = dict(self.students[primary_key]["profile"])
+        if combined:
+            emails = [
+                self.students[k]["profile"]["email"]
+                for k in target_keys
+                if self.students[k]["profile"]["email"]
+            ]
+            if emails:
+                raw_profile["email"] = ", ".join(emails)
+            for field, _ in PROFILE_COLUMN_MAP:
+                if not raw_profile[field]:
+                    for k in target_keys:
+                        if self.students[k]["profile"][field]:
+                            raw_profile[field] = self.students[k]["profile"][field]
+                            break
 
         profile = {
             field: (raw_profile[field] if raw_profile[field] else "N/A")
@@ -186,13 +235,17 @@ class AttendanceStore:
             defaults = self.session_defaults.get(
                 session_name, {"total_sessions": 1.0, "session_hours": 0.0}
             )
-            entry = attendance_map.get(session_name)
+            entries = [
+                self.students[k]["attendance"].get(session_name)
+                for k in target_keys
+                if self.students[k]["attendance"].get(session_name) is not None
+            ]
 
-            if entry is not None:
-                sess_attended = entry["sessions_attended"]
-                sess_total = entry["total_sessions"] or defaults["total_sessions"]
-                sess_hours = entry["session_hours"] if entry["session_hours"] > 0 else defaults["session_hours"]
-                att_hours = entry["attended_hours"]
+            if entries:
+                sess_attended = max(e["sessions_attended"] for e in entries)
+                sess_total = max(e["total_sessions"] for e in entries) or defaults["total_sessions"]
+                sess_hours = max(e["session_hours"] for e in entries) or defaults["session_hours"]
+                att_hours = max(e["attended_hours"] for e in entries)
             else:
                 sess_attended = 0.0
                 sess_total = defaults["total_sessions"]
@@ -230,6 +283,8 @@ class AttendanceStore:
                 "student": self.students[k]["profile"]["student"] or "N/A",
                 "email": self.students[k]["profile"]["email"] or "N/A",
                 "roll_no": self.students[k]["profile"]["roll_no"] or "N/A",
+                "sessions_present": self._count_present(k),
+                "total_sessions": total_sessions_count,
             }
             for k in matched_keys
         ]
@@ -238,6 +293,8 @@ class AttendanceStore:
             "found": True,
             "query": query,
             "match_type": match_type,
+            "has_duplicates": has_duplicates,
+            "combined": combined,
             "matches": matches,
             "profile": profile,
             "summary": {
@@ -254,6 +311,8 @@ class AttendanceStore:
 
 store = AttendanceStore()
 sync_lock = threading.Lock()
+_last_sync_monotonic = 0.0
+_bg_stop_event = threading.Event()
 
 
 def clean_session_name(filename: str) -> str:
@@ -391,9 +450,16 @@ def _download_via_drive_embedded(target_dir: Path) -> list[Path]:
     return downloaded
 
 
-def sync_drive_sheets() -> dict[str, Any]:
+def sync_drive_sheets(force: bool = False) -> dict[str, Any]:
     """Download all .xlsx attendance sheets from the public Google Drive folder into SHEETS_DIR."""
+    global _last_sync_monotonic
+
     with sync_lock:
+        now = time.monotonic()
+        if not force and _last_sync_monotonic > 0 and (now - _last_sync_monotonic) < SYNC_COOLDOWN_SECONDS:
+            existing_files = sorted(p.name for p in SHEETS_DIR.glob("*.xlsx"))
+            return {"synced_files": len(existing_files), "files": existing_files, "skipped": True}
+
         SHEETS_DIR.mkdir(parents=True, exist_ok=True)
         staging_dir = Path(tempfile.mkdtemp(prefix="talentfarm_sync_"))
         downloaded_files: list[Path] = []
@@ -430,10 +496,104 @@ def sync_drive_sheets() -> dict[str, Any]:
                 shutil.copy2(src, dest)
                 copied_names.append(dest.name)
 
+            _last_sync_monotonic = time.monotonic()
             logger.info("Synced %d sheet(s) into %s", len(copied_names), SHEETS_DIR)
-            return {"synced_files": len(copied_names), "files": sorted(copied_names)}
+            return {"synced_files": len(copied_names), "files": sorted(copied_names), "skipped": False}
         finally:
             shutil.rmtree(staging_dir, ignore_errors=True)
+
+
+def _parse_single_workbook(xlsx_path: Path) -> dict[str, Any] | None:
+    """Parse one .xlsx sheet into lightweight row records."""
+    session_name = clean_session_name(xlsx_path.name)
+    if not session_name:
+        return None
+
+    wb = None
+    try:
+        wb = openpyxl.load_workbook(xlsx_path, read_only=True, data_only=True)
+        ws = wb.active
+        rows_iter = ws.iter_rows(values_only=True)
+        header_row = next(rows_iter, None)
+        if not header_row:
+            return None
+
+        col_idx = {
+            str(col).strip(): idx
+            for idx, col in enumerate(header_row)
+            if col is not None and str(col).strip()
+        }
+
+        email_i = col_idx.get("Email")
+        roll_i = col_idx.get("Roll No.")
+        total_sess_i = col_idx.get("Total Sessions")
+        sess_att_i = col_idx.get("Sessions Attended")
+        sess_hrs_i = col_idx.get("Session Hours")
+        att_hrs_i = col_idx.get("Attended Hours")
+        profile_indices = [
+            (field, col_idx.get(col_name))
+            for field, col_name in PROFILE_COLUMN_MAP
+        ]
+
+        sheet_total_sessions = 1.0
+        sheet_session_hours = 0.0
+        parsed_rows: list[tuple[str, str, dict[str, str], float, float, float, float]] = []
+
+        for raw_row in rows_iter:
+            row_len = len(raw_row)
+            email = normalize_email(raw_row[email_i]) if email_i is not None and email_i < row_len else ""
+            roll_no = normalize_roll(raw_row[roll_i]) if roll_i is not None and roll_i < row_len else ""
+
+            if not email and not roll_no:
+                continue
+
+            row_profile: dict[str, str] = {}
+            for field, idx in profile_indices:
+                if field == "email":
+                    row_profile[field] = email
+                elif field == "roll_no":
+                    row_profile[field] = roll_no
+                elif idx is not None and idx < row_len:
+                    row_profile[field] = clean_cell(raw_row[idx])
+                else:
+                    row_profile[field] = ""
+
+            total_sess = parse_number(
+                raw_row[total_sess_i] if total_sess_i is not None and total_sess_i < row_len else None,
+                default=1.0,
+            )
+            sess_att = parse_number(
+                raw_row[sess_att_i] if sess_att_i is not None and sess_att_i < row_len else None,
+                default=0.0,
+            )
+            sess_hrs = parse_number(
+                raw_row[sess_hrs_i] if sess_hrs_i is not None and sess_hrs_i < row_len else None,
+                default=0.0,
+            )
+            att_hrs = parse_number(
+                raw_row[att_hrs_i] if att_hrs_i is not None and att_hrs_i < row_len else None,
+                default=0.0,
+            )
+
+            if total_sess > 0:
+                sheet_total_sessions = total_sess
+            if sess_hrs > 0 and sheet_session_hours == 0.0:
+                sheet_session_hours = sess_hrs
+
+            parsed_rows.append((email, roll_no, row_profile, total_sess, sess_att, sess_hrs, att_hrs))
+
+        return {
+            "session_name": session_name,
+            "total_sessions": sheet_total_sessions,
+            "session_hours": sheet_session_hours,
+            "rows": parsed_rows,
+        }
+    except Exception as exc:
+        logger.error("Failed to read %s: %s", xlsx_path.name, exc)
+        return None
+    finally:
+        if wb is not None:
+            wb.close()
 
 
 def load_sheets_into_memory() -> dict[str, Any]:
@@ -446,141 +606,76 @@ def load_sheets_into_memory() -> dict[str, Any]:
         return {"total_sessions": 0, "total_students": 0, "sessions": []}
 
     xlsx_files = sorted(SHEETS_DIR.glob("*.xlsx"), key=lambda p: clean_session_name(p.name).lower())
+    if not xlsx_files:
+        store.replace(sessions=[], session_defaults={}, students={}, roll_index={})
+        return {"total_sessions": 0, "total_students": 0, "sessions": []}
+
+    with ThreadPoolExecutor(max_workers=min(4, len(xlsx_files))) as pool:
+        parsed_sheets = list(pool.map(_parse_single_workbook, xlsx_files))
 
     sessions: list[str] = []
     session_defaults: dict[str, dict[str, float]] = {}
     students: dict[str, dict[str, Any]] = {}
-    roll_index: dict[str, str] = {}
+    roll_index: dict[str, list[str]] = {}
 
-    for xlsx_path in xlsx_files:
-        session_name = clean_session_name(xlsx_path.name)
-        if not session_name:
+    for sheet in parsed_sheets:
+        if sheet is None:
             continue
 
-        wb = None
-        try:
-            wb = openpyxl.load_workbook(xlsx_path, read_only=True, data_only=True)
-            ws = wb.active
-            rows_iter = ws.iter_rows(values_only=True)
-            header_row = next(rows_iter, None)
-            if not header_row:
-                continue
+        session_name = sheet["session_name"]
+        if session_name not in sessions:
+            sessions.append(session_name)
 
-            col_idx = {
-                str(col).strip(): idx
-                for idx, col in enumerate(header_row)
-                if col is not None and str(col).strip()
-            }
+        session_defaults[session_name] = {
+            "total_sessions": sheet["total_sessions"],
+            "session_hours": sheet["session_hours"],
+        }
 
-            if session_name not in sessions:
-                sessions.append(session_name)
+        for email, roll_no, row_profile, total_sess, sess_att, sess_hrs, att_hrs in sheet["rows"]:
+            roll_key = roll_no.lower()
+            if email:
+                primary_key = email
+                if roll_key and roll_key in roll_index:
+                    # Promote any prior roll-only record only if no email record exists yet.
+                    roll_only_key = f"roll:{roll_key}"
+                    if roll_only_key in students and primary_key not in students:
+                        students[primary_key] = students.pop(roll_only_key)
+                        roll_index[roll_key] = [
+                            primary_key if k == roll_only_key else k for k in roll_index[roll_key]
+                        ]
+            else:
+                existing_keys = roll_index.get(roll_key, [])
+                primary_key = existing_keys[0] if existing_keys else f"roll:{roll_key}"
 
-            sheet_total_sessions = 1.0
-            sheet_session_hours = 0.0
+            if primary_key not in students:
+                students[primary_key] = {
+                    "profile": {field: "" for field, _ in PROFILE_COLUMN_MAP},
+                    "attendance": {},
+                }
 
-            email_i = col_idx.get("Email")
-            roll_i = col_idx.get("Roll No.")
-            total_sess_i = col_idx.get("Total Sessions")
-            sess_att_i = col_idx.get("Sessions Attended")
-            sess_hrs_i = col_idx.get("Session Hours")
-            att_hrs_i = col_idx.get("Attended Hours")
-            profile_indices = [
-                (field, col_idx.get(col_name))
-                for field, col_name in PROFILE_COLUMN_MAP
-            ]
+            profile = students[primary_key]["profile"]
+            for field, val in row_profile.items():
+                if val and not profile[field]:
+                    profile[field] = val
 
-            for raw_row in rows_iter:
-                row_len = len(raw_row)
-                email = normalize_email(raw_row[email_i]) if email_i is not None and email_i < row_len else ""
-                roll_no = normalize_roll(raw_row[roll_i]) if roll_i is not None and roll_i < row_len else ""
+            if roll_key:
+                keys_for_roll = roll_index.setdefault(roll_key, [])
+                if primary_key not in keys_for_roll:
+                    keys_for_roll.append(primary_key)
 
-                if not email and not roll_no:
-                    continue
-
-                roll_key = roll_no.lower()
-                if email and email in students:
-                    primary_key = email
-                elif roll_key and roll_key in roll_index:
-                    existing_key = roll_index[roll_key]
-                    if email and existing_key.startswith("roll:"):
-                        students[email] = students.pop(existing_key)
-                        for rk, target in list(roll_index.items()):
-                            if target == existing_key:
-                                roll_index[rk] = email
-                        primary_key = email
-                    else:
-                        primary_key = existing_key
-                else:
-                    primary_key = email if email else f"roll:{roll_key}"
-
-                if primary_key not in students:
-                    students[primary_key] = {
-                        "profile": {field: "" for field, _ in PROFILE_COLUMN_MAP},
-                        "attendance": {},
-                    }
-
-                profile = students[primary_key]["profile"]
-                for field, idx in profile_indices:
-                    if field == "email":
-                        val = email
-                    elif field == "roll_no":
-                        val = roll_no
-                    elif idx is not None and idx < row_len:
-                        val = clean_cell(raw_row[idx])
-                    else:
-                        val = ""
-
-                    if val and not profile[field]:
-                        profile[field] = val
-
-                if roll_no:
-                    roll_index[roll_key] = primary_key
-
-                total_sess = parse_number(
-                    raw_row[total_sess_i] if total_sess_i is not None and total_sess_i < row_len else None,
-                    default=1.0,
-                )
-                sess_att = parse_number(
-                    raw_row[sess_att_i] if sess_att_i is not None and sess_att_i < row_len else None,
-                    default=0.0,
-                )
-                sess_hrs = parse_number(
-                    raw_row[sess_hrs_i] if sess_hrs_i is not None and sess_hrs_i < row_len else None,
-                    default=0.0,
-                )
-                att_hrs = parse_number(
-                    raw_row[att_hrs_i] if att_hrs_i is not None and att_hrs_i < row_len else None,
-                    default=0.0,
-                )
-
-                if total_sess > 0:
-                    sheet_total_sessions = total_sess
-                if sess_hrs > 0 and sheet_session_hours == 0.0:
-                    sheet_session_hours = sess_hrs
-
-                existing_att = students[primary_key]["attendance"].get(session_name)
-                if existing_att is None:
-                    students[primary_key]["attendance"][session_name] = {
-                        "sessions_attended": sess_att,
-                        "total_sessions": total_sess,
-                        "session_hours": sess_hrs,
-                        "attended_hours": att_hrs,
-                    }
-                else:
-                    existing_att["sessions_attended"] = max(existing_att["sessions_attended"], sess_att)
-                    existing_att["total_sessions"] = max(existing_att["total_sessions"], total_sess)
-                    existing_att["session_hours"] = max(existing_att["session_hours"], sess_hrs)
-                    existing_att["attended_hours"] = max(existing_att["attended_hours"], att_hrs)
-
-            session_defaults[session_name] = {
-                "total_sessions": sheet_total_sessions,
-                "session_hours": sheet_session_hours,
-            }
-        except Exception as exc:
-            logger.error("Failed to read %s: %s", xlsx_path.name, exc)
-        finally:
-            if wb is not None:
-                wb.close()
+            existing_att = students[primary_key]["attendance"].get(session_name)
+            if existing_att is None:
+                students[primary_key]["attendance"][session_name] = {
+                    "sessions_attended": sess_att,
+                    "total_sessions": total_sess,
+                    "session_hours": sess_hrs,
+                    "attended_hours": att_hrs,
+                }
+            else:
+                existing_att["sessions_attended"] = max(existing_att["sessions_attended"], sess_att)
+                existing_att["total_sessions"] = max(existing_att["total_sessions"], total_sess)
+                existing_att["session_hours"] = max(existing_att["session_hours"], sess_hrs)
+                existing_att["attended_hours"] = max(existing_att["attended_hours"], att_hrs)
 
     store.replace(
         sessions=sessions,
@@ -596,23 +691,55 @@ def load_sheets_into_memory() -> dict[str, Any]:
     }
 
 
-def _sync_and_load() -> dict[str, Any]:
+def _sync_and_load(force: bool = False) -> dict[str, Any]:
+    sync_result = {"skipped": False}
     try:
-        sync_drive_sheets()
+        sync_result = sync_drive_sheets(force=force)
     except Exception as exc:
         logger.warning("Drive sync failed (%s). Falling back to cached sheets if present.", exc)
-    return load_sheets_into_memory()
+
+    if sync_result.get("skipped") and store.is_loaded():
+        sessions = store.get_sessions()
+        return {
+            "total_sessions": len(sessions),
+            "total_students": store.get_student_count(),
+            "sessions": sessions,
+            "skipped": True,
+        }
+
+    stats = load_sheets_into_memory()
+    stats["skipped"] = False
+    return stats
+
+
+def _background_sync_loop() -> None:
+    """Periodically sync sheets from Google Drive in the background every SYNC_INTERVAL_SECONDS."""
+    while not _bg_stop_event.wait(SYNC_INTERVAL_SECONDS):
+        try:
+            _sync_and_load(force=True)
+        except Exception as exc:
+            logger.warning("Background sync iteration failed: %s", exc)
 
 
 async def ensure_loaded() -> None:
     if not store.is_loaded():
-        await run_in_threadpool(_sync_and_load)
+        await run_in_threadpool(_sync_and_load, True)
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    await run_in_threadpool(_sync_and_load)
-    yield
+    await run_in_threadpool(_sync_and_load, True)
+    bg_thread = None
+    if not IS_VERCEL:
+        _bg_stop_event.clear()
+        bg_thread = threading.Thread(target=_background_sync_loop, daemon=True, name="drive-bg-sync")
+        bg_thread.start()
+    try:
+        yield
+    finally:
+        _bg_stop_event.set()
+        if bg_thread is not None and bg_thread.is_alive():
+            bg_thread.join(timeout=1.0)
 
 
 app = FastAPI(title="Session Attendance Lookup Portal", lifespan=lifespan)
@@ -623,6 +750,15 @@ async def serve_frontend():
     if INDEX_HTML_PATH.exists():
         return FileResponse(INDEX_HTML_PATH, media_type="text/html")
     return HTMLResponse("<h1>index.html not found</h1>", status_code=500)
+
+
+@app.get("/assets/{filename}")
+async def serve_asset(filename: str):
+    assets_root = ASSETS_DIR.resolve()
+    target = (ASSETS_DIR / filename).resolve()
+    if target.parent != assets_root or not target.is_file():
+        raise HTTPException(status_code=404, detail="Asset not found")
+    return FileResponse(target)
 
 
 @app.get("/api/sessions")
@@ -636,16 +772,18 @@ async def list_sessions() -> dict[str, Any]:
 
 
 @app.get("/api/search")
-async def search_student(q: str = Query(..., min_length=1, description="Roll No. or Email ID")) -> dict[str, Any]:
+async def search_student(
+    q: str = Query(..., min_length=1, description="Roll No. or Email ID"),
+    combined: bool = Query(False, description="Combine attendance across duplicate emails sharing a Roll No."),
+) -> dict[str, Any]:
     await ensure_loaded()
-    return store.search(q)
+    return store.search(q, combined=combined)
 
 
 @app.post("/api/sync")
 async def manual_sync() -> JSONResponse:
     try:
-        await run_in_threadpool(sync_drive_sheets)
-        stats = await run_in_threadpool(load_sheets_into_memory)
+        stats = await run_in_threadpool(_sync_and_load, False)
         return JSONResponse(
             status_code=200,
             content={
@@ -655,7 +793,7 @@ async def manual_sync() -> JSONResponse:
             },
         )
     except Exception as exc:
-        logger.exception("Manual sync failed")
+        logger.exception("Background sync failed")
         return JSONResponse(
             status_code=500,
             content={

@@ -17,7 +17,7 @@ py -3.13 -m venv .venv
 
 ```powershell
 .\.venv\Scripts\python.exe -m uvicorn main:app --reload --port 8000
-```
+<!--  -->```
 
 3. Open in your browser:
 
