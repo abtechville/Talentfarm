@@ -1,20 +1,22 @@
 import html
 import logging
 import math
+import os
 import re
 import shutil
 import tempfile
 import threading
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
 import gdown
-import pandas as pd
+import openpyxl
 from fastapi import FastAPI, Query
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 
 logging.basicConfig(
     level=logging.INFO,
@@ -23,7 +25,6 @@ logging.basicConfig(
 logger = logging.getLogger("attendance_portal")
 
 BASE_DIR = Path(__file__).resolve().parent
-SHEETS_DIR = BASE_DIR / "sheets"
 INDEX_HTML_PATH = BASE_DIR / "index.html"
 
 DRIVE_FOLDER_ID = "1bAFfQaTPAHwEBzQD-EP2-1YenusKcV6h"
@@ -48,11 +49,28 @@ PROFILE_COLUMN_MAP = [
 ]
 
 
+def resolve_sheets_dir() -> Path:
+    """Use /tmp on serverless read-only environments (e.g. Vercel), else local sheets/."""
+    if os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV"):
+        return Path(tempfile.gettempdir()) / "talentfarm" / "sheets"
+
+    local_dir = BASE_DIR / "sheets"
+    try:
+        local_dir.mkdir(parents=True, exist_ok=True)
+        return local_dir
+    except OSError:
+        return Path(tempfile.gettempdir()) / "talentfarm" / "sheets"
+
+
+SHEETS_DIR = resolve_sheets_dir()
+
+
 class AttendanceStore:
     """Thread-safe in-memory store for session metadata and student attendance records."""
 
     def __init__(self) -> None:
         self._lock = threading.RLock()
+        self.loaded: bool = False
         self.sessions: list[str] = []
         self.session_defaults: dict[str, dict[str, float]] = {}
         self.students: dict[str, dict[str, Any]] = {}
@@ -70,6 +88,11 @@ class AttendanceStore:
             self.session_defaults = session_defaults
             self.students = students
             self.roll_index = roll_index
+            self.loaded = True
+
+    def is_loaded(self) -> bool:
+        with self._lock:
+            return self.loaded
 
     def get_sessions(self) -> list[str]:
         with self._lock:
@@ -113,7 +136,6 @@ class AttendanceStore:
                     id_val = profile["id"].lower()
 
                     if q_lower in email_val or q_roll in roll_val or q_lower == id_val:
-                        # Prioritize prefix matches over mid-string matches.
                         rank = 0 if (email_val.startswith(q_lower) or roll_val.startswith(q_roll)) else 1
                         candidates.append((rank, profile["student"].lower(), key))
 
@@ -238,7 +260,6 @@ def clean_session_name(filename: str) -> str:
     """Derive a clean session name from a downloaded .xlsx filename."""
     name = html.unescape(filename)
     name = re.sub(r"\.xlsx$", "", name, flags=re.IGNORECASE).strip()
-    # Remove duplicate copy suffixes like "(2)" or "(1)" even if preceded by commas.
     name = re.sub(r"\(\d+\)", "", name)
     name = name.strip(" ,_")
     name = re.sub(r"\s+", " ", name)
@@ -258,8 +279,11 @@ def clean_cell(val: Any) -> str:
     """Normalize a spreadsheet cell value to a trimmed string, treating blanks/markers as empty."""
     if val is None:
         return ""
-    if isinstance(val, float) and math.isnan(val):
-        return ""
+    if isinstance(val, float):
+        if math.isnan(val) or math.isinf(val):
+            return ""
+        if val.is_integer():
+            return str(int(val))
     text = str(val).strip()
     if text.lower() in BLANK_MARKERS:
         return ""
@@ -275,7 +299,7 @@ def normalize_roll_lookup(val: str) -> str:
 
 
 def normalize_roll(val: Any) -> str:
-    """Normalize a Roll No. cell value, stripping trailing .0 from numeric strings."""
+    """Normalize a Roll No. cell value, stripping trailing .0 from numeric values."""
     text = clean_cell(val)
     if text.endswith(".0") and text[:-2].isdigit():
         text = text[:-2]
@@ -289,6 +313,10 @@ def normalize_email(val: Any) -> str:
 
 def parse_number(val: Any, default: float = 0.0) -> float:
     """Safely parse numeric cells, returning default for blank/invalid values."""
+    if isinstance(val, (int, float)) and not isinstance(val, bool):
+        num = float(val)
+        return default if math.isnan(num) or math.isinf(num) else num
+
     text = clean_cell(val)
     if not text:
         return default
@@ -306,8 +334,19 @@ def format_number(val: float) -> int | float:
     return int(rounded) if rounded.is_integer() else rounded
 
 
-def _download_via_drive_fallback(target_dir: Path) -> list[Path]:
-    """Fallback downloader using Google Drive's public folder view and export URLs."""
+def _download_single_sheet(download_url: str, dest_path: Path) -> Path | None:
+    dl_req = urllib.request.Request(download_url, headers={"User-Agent": "Mozilla/5.0"})
+    with urllib.request.urlopen(dl_req, timeout=60) as file_resp:
+        data = file_resp.read()
+    if data:
+        dest_path.write_bytes(data)
+        logger.info("Downloaded sheet: %s (%d bytes)", dest_path.name, len(data))
+        return dest_path
+    return None
+
+
+def _download_via_drive_embedded(target_dir: Path) -> list[Path]:
+    """Download all spreadsheets/xlsx files in parallel using Google Drive's public folder view."""
     folder_view_url = f"https://drive.google.com/embeddedfolderview?id={DRIVE_FOLDER_ID}#list"
     req = urllib.request.Request(
         folder_view_url,
@@ -317,7 +356,7 @@ def _download_via_drive_fallback(target_dir: Path) -> list[Path]:
         page_html = resp.read().decode("utf-8", errors="replace")
 
     entries = page_html.split('<div class="flip-entry"')[1:]
-    downloaded: list[Path] = []
+    jobs: list[tuple[str, Path]] = []
 
     for entry in entries:
         id_match = re.search(r'id="entry-([^"]+)"', entry)
@@ -336,19 +375,24 @@ def _download_via_drive_fallback(target_dir: Path) -> list[Path]:
             download_url = f"https://drive.google.com/uc?export=download&id={file_id}"
 
         dest_path = target_dir / sanitize_filename(title)
-        dl_req = urllib.request.Request(download_url, headers={"User-Agent": "Mozilla/5.0"})
-        with urllib.request.urlopen(dl_req, timeout=60) as file_resp:
-            data = file_resp.read()
-        if data:
-            dest_path.write_bytes(data)
-            downloaded.append(dest_path)
-            logger.info("Downloaded sheet via fallback: %s (%d bytes)", dest_path.name, len(data))
+        jobs.append((download_url, dest_path))
+
+    if not jobs:
+        return []
+
+    downloaded: list[Path] = []
+    with ThreadPoolExecutor(max_workers=min(8, len(jobs))) as pool:
+        futures = [pool.submit(_download_single_sheet, url, path) for url, path in jobs]
+        for fut in as_completed(futures):
+            path = fut.result()
+            if path is not None:
+                downloaded.append(path)
 
     return downloaded
 
 
 def sync_drive_sheets() -> dict[str, Any]:
-    """Download all .xlsx attendance sheets from the public Google Drive folder into sheets/."""
+    """Download all .xlsx attendance sheets from the public Google Drive folder into SHEETS_DIR."""
     with sync_lock:
         SHEETS_DIR.mkdir(parents=True, exist_ok=True)
         staging_dir = Path(tempfile.mkdtemp(prefix="talentfarm_sync_"))
@@ -356,6 +400,12 @@ def sync_drive_sheets() -> dict[str, Any]:
 
         try:
             try:
+                logger.info("Syncing folder %s via Google Drive export...", DRIVE_FOLDER_ID)
+                downloaded_files = _download_via_drive_embedded(staging_dir)
+            except Exception as exc:
+                logger.warning("Embedded Drive sync failed (%s); falling back to gdown.", exc)
+
+            if not downloaded_files:
                 logger.info("Syncing folder %s via gdown...", DRIVE_FOLDER_ID)
                 result = gdown.download_folder(
                     url=DRIVE_FOLDER_URL,
@@ -367,17 +417,10 @@ def sync_drive_sheets() -> dict[str, Any]:
                     downloaded_files = [
                         p for p in staging_dir.rglob("*.xlsx") if p.is_file() and p.stat().st_size > 0
                     ]
-            except Exception as exc:
-                logger.warning("gdown.download_folder failed (%s); trying Drive export fallback.", exc)
-
-            if not downloaded_files:
-                logger.info("Using Google Drive embedded folder fallback...")
-                downloaded_files = _download_via_drive_fallback(staging_dir)
 
             if not downloaded_files:
                 raise RuntimeError("No .xlsx files could be downloaded from the Google Drive folder.")
 
-            # Replace existing sheets only after a successful download.
             for existing in SHEETS_DIR.glob("*.xlsx"):
                 existing.unlink()
 
@@ -394,8 +437,14 @@ def sync_drive_sheets() -> dict[str, Any]:
 
 
 def load_sheets_into_memory() -> dict[str, Any]:
-    """Parse all .xlsx files in sheets/ and build unified Email and Roll No. indices."""
-    SHEETS_DIR.mkdir(parents=True, exist_ok=True)
+    """Parse all .xlsx files in SHEETS_DIR and build unified Email and Roll No. indices."""
+    try:
+        SHEETS_DIR.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        logger.warning("Could not create sheets directory %s: %s", SHEETS_DIR, exc)
+        store.replace(sessions=[], session_defaults={}, students={}, roll_index={})
+        return {"total_sessions": 0, "total_students": 0, "sessions": []}
+
     xlsx_files = sorted(SHEETS_DIR.glob("*.xlsx"), key=lambda p: clean_session_name(p.name).lower())
 
     sessions: list[str] = []
@@ -408,94 +457,130 @@ def load_sheets_into_memory() -> dict[str, Any]:
         if not session_name:
             continue
 
+        wb = None
         try:
-            df = pd.read_excel(xlsx_path, dtype=str, engine="openpyxl")
-        except Exception as exc:
-            logger.error("Failed to read %s: %s", xlsx_path.name, exc)
-            continue
-
-        df.columns = [str(col).strip() for col in df.columns]
-        if session_name not in sessions:
-            sessions.append(session_name)
-
-        sheet_total_sessions = 1.0
-        sheet_session_hours = 0.0
-
-        for _, row in df.iterrows():
-            email = normalize_email(row.get("Email"))
-            roll_no = normalize_roll(row.get("Roll No."))
-
-            if not email and not roll_no:
+            wb = openpyxl.load_workbook(xlsx_path, read_only=True, data_only=True)
+            ws = wb.active
+            rows_iter = ws.iter_rows(values_only=True)
+            header_row = next(rows_iter, None)
+            if not header_row:
                 continue
 
-            roll_key = roll_no.lower()
-            if email and email in students:
-                primary_key = email
-            elif roll_key and roll_key in roll_index:
-                existing_key = roll_index[roll_key]
-                # Promote a roll-only key to an email key once an email is discovered.
-                if email and existing_key.startswith("roll:"):
-                    students[email] = students.pop(existing_key)
-                    for rk, target in list(roll_index.items()):
-                        if target == existing_key:
-                            roll_index[rk] = email
+            col_idx = {
+                str(col).strip(): idx
+                for idx, col in enumerate(header_row)
+                if col is not None and str(col).strip()
+            }
+
+            if session_name not in sessions:
+                sessions.append(session_name)
+
+            sheet_total_sessions = 1.0
+            sheet_session_hours = 0.0
+
+            email_i = col_idx.get("Email")
+            roll_i = col_idx.get("Roll No.")
+            total_sess_i = col_idx.get("Total Sessions")
+            sess_att_i = col_idx.get("Sessions Attended")
+            sess_hrs_i = col_idx.get("Session Hours")
+            att_hrs_i = col_idx.get("Attended Hours")
+            profile_indices = [
+                (field, col_idx.get(col_name))
+                for field, col_name in PROFILE_COLUMN_MAP
+            ]
+
+            for raw_row in rows_iter:
+                row_len = len(raw_row)
+                email = normalize_email(raw_row[email_i]) if email_i is not None and email_i < row_len else ""
+                roll_no = normalize_roll(raw_row[roll_i]) if roll_i is not None and roll_i < row_len else ""
+
+                if not email and not roll_no:
+                    continue
+
+                roll_key = roll_no.lower()
+                if email and email in students:
                     primary_key = email
+                elif roll_key and roll_key in roll_index:
+                    existing_key = roll_index[roll_key]
+                    if email and existing_key.startswith("roll:"):
+                        students[email] = students.pop(existing_key)
+                        for rk, target in list(roll_index.items()):
+                            if target == existing_key:
+                                roll_index[rk] = email
+                        primary_key = email
+                    else:
+                        primary_key = existing_key
                 else:
-                    primary_key = existing_key
-            else:
-                primary_key = email if email else f"roll:{roll_key}"
+                    primary_key = email if email else f"roll:{roll_key}"
 
-            if primary_key not in students:
-                students[primary_key] = {
-                    "profile": {field: "" for field, _ in PROFILE_COLUMN_MAP},
-                    "attendance": {},
-                }
+                if primary_key not in students:
+                    students[primary_key] = {
+                        "profile": {field: "" for field, _ in PROFILE_COLUMN_MAP},
+                        "attendance": {},
+                    }
 
-            profile = students[primary_key]["profile"]
-            for field, col_name in PROFILE_COLUMN_MAP:
-                if field == "email":
-                    val = email
-                elif field == "roll_no":
-                    val = roll_no
+                profile = students[primary_key]["profile"]
+                for field, idx in profile_indices:
+                    if field == "email":
+                        val = email
+                    elif field == "roll_no":
+                        val = roll_no
+                    elif idx is not None and idx < row_len:
+                        val = clean_cell(raw_row[idx])
+                    else:
+                        val = ""
+
+                    if val and not profile[field]:
+                        profile[field] = val
+
+                if roll_no:
+                    roll_index[roll_key] = primary_key
+
+                total_sess = parse_number(
+                    raw_row[total_sess_i] if total_sess_i is not None and total_sess_i < row_len else None,
+                    default=1.0,
+                )
+                sess_att = parse_number(
+                    raw_row[sess_att_i] if sess_att_i is not None and sess_att_i < row_len else None,
+                    default=0.0,
+                )
+                sess_hrs = parse_number(
+                    raw_row[sess_hrs_i] if sess_hrs_i is not None and sess_hrs_i < row_len else None,
+                    default=0.0,
+                )
+                att_hrs = parse_number(
+                    raw_row[att_hrs_i] if att_hrs_i is not None and att_hrs_i < row_len else None,
+                    default=0.0,
+                )
+
+                if total_sess > 0:
+                    sheet_total_sessions = total_sess
+                if sess_hrs > 0 and sheet_session_hours == 0.0:
+                    sheet_session_hours = sess_hrs
+
+                existing_att = students[primary_key]["attendance"].get(session_name)
+                if existing_att is None:
+                    students[primary_key]["attendance"][session_name] = {
+                        "sessions_attended": sess_att,
+                        "total_sessions": total_sess,
+                        "session_hours": sess_hrs,
+                        "attended_hours": att_hrs,
+                    }
                 else:
-                    val = clean_cell(row.get(col_name))
+                    existing_att["sessions_attended"] = max(existing_att["sessions_attended"], sess_att)
+                    existing_att["total_sessions"] = max(existing_att["total_sessions"], total_sess)
+                    existing_att["session_hours"] = max(existing_att["session_hours"], sess_hrs)
+                    existing_att["attended_hours"] = max(existing_att["attended_hours"], att_hrs)
 
-                # Fill blank fields or update with non-empty values across sheets.
-                if val and not profile[field]:
-                    profile[field] = val
-
-            if roll_no:
-                roll_index[roll_no.lower()] = primary_key
-
-            total_sess = parse_number(row.get("Total Sessions"), default=1.0)
-            sess_att = parse_number(row.get("Sessions Attended"), default=0.0)
-            sess_hrs = parse_number(row.get("Session Hours"), default=0.0)
-            att_hrs = parse_number(row.get("Attended Hours"), default=0.0)
-
-            if total_sess > 0:
-                sheet_total_sessions = total_sess
-            if sess_hrs > 0 and sheet_session_hours == 0.0:
-                sheet_session_hours = sess_hrs
-
-            existing_att = students[primary_key]["attendance"].get(session_name)
-            if existing_att is None:
-                students[primary_key]["attendance"][session_name] = {
-                    "sessions_attended": sess_att,
-                    "total_sessions": total_sess,
-                    "session_hours": sess_hrs,
-                    "attended_hours": att_hrs,
-                }
-            else:
-                # If a student appears twice in the same sheet, retain the highest attendance values.
-                existing_att["sessions_attended"] = max(existing_att["sessions_attended"], sess_att)
-                existing_att["total_sessions"] = max(existing_att["total_sessions"], total_sess)
-                existing_att["session_hours"] = max(existing_att["session_hours"], sess_hrs)
-                existing_att["attended_hours"] = max(existing_att["attended_hours"], att_hrs)
-
-        session_defaults[session_name] = {
-            "total_sessions": sheet_total_sessions,
-            "session_hours": sheet_session_hours,
-        }
+            session_defaults[session_name] = {
+                "total_sessions": sheet_total_sessions,
+                "session_hours": sheet_session_hours,
+            }
+        except Exception as exc:
+            logger.error("Failed to read %s: %s", xlsx_path.name, exc)
+        finally:
+            if wb is not None:
+                wb.close()
 
     store.replace(
         sessions=sessions,
@@ -511,13 +596,22 @@ def load_sheets_into_memory() -> dict[str, Any]:
     }
 
 
+def _sync_and_load() -> dict[str, Any]:
+    try:
+        sync_drive_sheets()
+    except Exception as exc:
+        logger.warning("Drive sync failed (%s). Falling back to cached sheets if present.", exc)
+    return load_sheets_into_memory()
+
+
+async def ensure_loaded() -> None:
+    if not store.is_loaded():
+        await run_in_threadpool(_sync_and_load)
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    try:
-        await run_in_threadpool(sync_drive_sheets)
-    except Exception as exc:
-        logger.warning("Startup Drive sync failed (%s). Falling back to cached sheets if present.", exc)
-    await run_in_threadpool(load_sheets_into_memory)
+    await run_in_threadpool(_sync_and_load)
     yield
 
 
@@ -525,12 +619,15 @@ app = FastAPI(title="Session Attendance Lookup Portal", lifespan=lifespan)
 
 
 @app.get("/")
-async def serve_frontend() -> FileResponse:
-    return FileResponse(INDEX_HTML_PATH, media_type="text/html")
+async def serve_frontend():
+    if INDEX_HTML_PATH.exists():
+        return FileResponse(INDEX_HTML_PATH, media_type="text/html")
+    return HTMLResponse("<h1>index.html not found</h1>", status_code=500)
 
 
 @app.get("/api/sessions")
 async def list_sessions() -> dict[str, Any]:
+    await ensure_loaded()
     sessions = store.get_sessions()
     return {
         "total_sessions": len(sessions),
@@ -540,6 +637,7 @@ async def list_sessions() -> dict[str, Any]:
 
 @app.get("/api/search")
 async def search_student(q: str = Query(..., min_length=1, description="Roll No. or Email ID")) -> dict[str, Any]:
+    await ensure_loaded()
     return store.search(q)
 
 
