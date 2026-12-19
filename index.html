@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -20,7 +21,9 @@
     };
   </script>
   <style>
-    *, *::before, *::after {
+    *,
+    *::before,
+    *::after {
       font-family: 'Jost', ui-sans-serif, system-ui, -apple-system, sans-serif;
     }
 
@@ -42,6 +45,7 @@
         opacity: 0;
         transform: translateY(10px);
       }
+
       to {
         opacity: 1;
         transform: translateY(0);
@@ -58,63 +62,61 @@
         background-image: none !important;
         color: #0f172a !important;
       }
+
       .no-print {
         display: none !important;
       }
+
       .print-container {
         max-width: 100% !important;
         padding: 0 !important;
         margin: 0 !important;
       }
+
       .print-card {
         box-shadow: none !important;
         border: 1px solid #cbd5e1 !important;
         break-inside: avoid;
       }
+
       .print-header {
         display: flex !important;
       }
     }
   </style>
 </head>
+
 <body class="min-h-screen text-slate-900 antialiased selection:bg-red-100 selection:text-red-900">
   <!-- Top Navbar -->
   <header class="no-print sticky top-0 z-30 border-b border-slate-200/70 bg-white/90 backdrop-blur-lg">
     <div class="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
       <a href="/" class="flex items-center transition hover:opacity-90">
-        <img
-          src="/assets/talentfarm-logo.png"
-          alt="Talentfarm.ai"
-          class="h-8 w-auto object-contain sm:h-9"
-        />
+        <img src="/assets/talentfarm-logo.png" alt="Talentfarm.ai" class="h-8 w-auto object-contain sm:h-9" />
       </a>
 
       <div class="flex items-center gap-3.5">
-        <button
-          id="navPrintBtn"
-          type="button"
-          class="hidden items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-sm transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900"
-        >
+        <button id="navPrintBtn" type="button"
+          class="hidden items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-sm transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900">
           <svg class="h-4 w-4 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+            <path stroke-linecap="round" stroke-linejoin="round"
+              d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
           </svg>
           Print / Save PDF
         </button>
-        <img
-          src="/assets/techno-india-logo.jpg"
-          alt="Techno India Group"
-          class="h-9 w-auto rounded-lg object-contain shadow-sm ring-1 ring-slate-200 sm:h-10"
-        />
+        <img src="/assets/techno-india-logo.jpg" alt="Techno India Group"
+          class="h-9 w-auto rounded-lg object-contain shadow-sm ring-1 ring-slate-200 sm:h-10" />
       </div>
     </div>
   </header>
 
   <main class="print-container mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-10">
     <!-- Elevated Hero Search Banner -->
-    <section class="no-print relative overflow-hidden rounded-3xl bg-slate-950 px-5 py-10 shadow-xl shadow-slate-900/10 sm:px-10 sm:py-14">
+    <section
+      class="no-print relative overflow-hidden rounded-3xl bg-slate-950 px-5 py-10 shadow-xl shadow-slate-900/10 sm:px-10 sm:py-14">
       <!-- Ambient Brand Glows -->
       <div class="pointer-events-none absolute -left-20 -top-20 h-72 w-72 rounded-full bg-red-500/20 blur-3xl"></div>
-      <div class="pointer-events-none absolute -bottom-24 -right-20 h-80 w-80 rounded-full bg-emerald-500/20 blur-3xl"></div>
+      <div class="pointer-events-none absolute -bottom-24 -right-20 h-80 w-80 rounded-full bg-emerald-500/20 blur-3xl">
+      </div>
       <div class="hero-grid pointer-events-none absolute inset-0 opacity-40"></div>
 
       <div class="relative mx-auto max-w-2xl text-center">
@@ -123,34 +125,23 @@
         </h1>
 
         <form id="searchForm" class="mt-7">
-          <div class="group relative flex items-center rounded-2xl border border-white/15 bg-white p-2 shadow-2xl shadow-black/30 transition focus-within:border-red-400 focus-within:ring-4 focus-within:ring-red-500/20">
+          <div
+            class="group relative flex items-center rounded-2xl border border-white/15 bg-white p-2 shadow-2xl shadow-black/30 transition focus-within:border-red-400 focus-within:ring-4 focus-within:ring-red-500/20">
             <div class="pointer-events-none pl-3.5 pr-2.5 text-slate-400 group-focus-within:text-red-500">
               <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
               </svg>
             </div>
-            <input
-              id="searchInput"
-              type="text"
-              autocomplete="off"
-              placeholder="Enter Email ID, Roll Number, or Student ID..."
-              class="w-full bg-transparent py-2.5 pr-2 text-base font-medium text-slate-900 placeholder-slate-400 focus:outline-none"
-            />
-            <button
-              id="clearInputBtn"
-              type="button"
-              aria-label="Clear search"
-              class="mr-1.5 hidden rounded-xl p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600"
-            >
+            <input id="searchInput" type="text" autocomplete="off" placeholder="Enter Email ID or Roll Number"
+              class="w-full bg-transparent py-2.5 pr-2 text-base font-medium text-slate-900 placeholder-slate-400 focus:outline-none" />
+            <button id="clearInputBtn" type="button" aria-label="Clear search"
+              class="mr-1.5 hidden rounded-xl p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600">
               <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
               </svg>
             </button>
-            <button
-              id="searchBtn"
-              type="submit"
-              class="inline-flex shrink-0 items-center gap-2 rounded-xl bg-gradient-to-r from-red-600 to-rose-600 px-6 py-3 text-sm font-semibold text-white shadow-md shadow-red-600/25 transition hover:from-red-700 hover:to-rose-700 focus:outline-none focus:ring-2 focus:ring-red-400 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
-            >
+            <button id="searchBtn" type="submit"
+              class="inline-flex shrink-0 items-center gap-2 rounded-xl bg-gradient-to-r from-red-600 to-rose-600 px-6 py-3 text-sm font-semibold text-white shadow-md shadow-red-600/25 transition hover:from-red-700 hover:to-rose-700 focus:outline-none focus:ring-2 focus:ring-red-400 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60">
               <svg id="searchSpinner" class="hidden h-4 w-4 animate-spin" fill="none" viewBox="0 0 24 24">
                 <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                 <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
@@ -163,21 +154,21 @@
     </section>
 
     <!-- Not Found State -->
-    <section id="notFoundState" class="animate-fade-up no-print mx-auto mt-8 hidden max-w-lg rounded-3xl border border-rose-200/80 bg-white p-8 text-center shadow-lg shadow-rose-500/5">
-      <div class="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-rose-50 text-rose-600 ring-1 ring-rose-200/70">
+    <section id="notFoundState"
+      class="animate-fade-up no-print mx-auto mt-8 hidden max-w-lg rounded-3xl border border-rose-200/80 bg-white p-8 text-center shadow-lg shadow-rose-500/5">
+      <div
+        class="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-rose-50 text-rose-600 ring-1 ring-rose-200/70">
         <svg class="h-7 w-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
           <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
         </svg>
       </div>
       <h2 class="mt-4 text-xl font-bold text-slate-900">No Student Record Found</h2>
       <p class="mt-1.5 text-sm text-slate-600">
-        No match found for <span id="notFoundQuery" class="font-semibold text-slate-900"></span>. Please verify your Roll Number or Email ID.
+        No match found for <span id="notFoundQuery" class="font-semibold text-slate-900"></span>. Please verify your
+        Roll Number or Email ID.
       </p>
-      <button
-        id="resetSearchBtn"
-        type="button"
-        class="mt-5 inline-flex items-center rounded-xl bg-slate-900 px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-slate-800"
-      >
+      <button id="resetSearchBtn" type="button"
+        class="mt-5 inline-flex items-center rounded-xl bg-slate-900 px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-slate-800">
         Try Another Search
       </button>
     </section>
@@ -187,7 +178,8 @@
       <div class="print-header hidden items-center justify-between border-b border-slate-300 pb-4">
         <div class="flex items-center gap-3.5">
           <img src="/assets/talentfarm-logo.png" alt="Talentfarm.ai" class="h-6 w-auto object-contain" />
-          <img src="/assets/techno-india-logo.jpg" alt="Techno India Group" class="h-9 w-auto rounded-lg object-contain" />
+          <img src="/assets/techno-india-logo.jpg" alt="Techno India Group"
+            class="h-9 w-auto rounded-lg object-contain" />
           <div class="border-l border-slate-300 pl-3.5">
             <h1 class="text-lg font-bold text-slate-900">Session Attendance Report</h1>
           </div>
@@ -196,22 +188,21 @@
       </div>
 
       <!-- Duplicate Records / Multiple Matches Switcher -->
-      <div id="matchesBanner" class="no-print hidden rounded-2xl border border-amber-200 bg-gradient-to-r from-amber-50 to-orange-50/70 p-4 shadow-sm">
+      <div id="matchesBanner"
+        class="no-print hidden rounded-2xl border border-amber-200 bg-gradient-to-r from-amber-50 to-orange-50/70 p-4 shadow-sm">
         <div class="flex flex-col gap-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="flex items-center gap-2">
               <span class="flex h-6 w-6 items-center justify-center rounded-lg bg-amber-500/15 text-amber-700">
                 <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
+                  <path stroke-linecap="round" stroke-linejoin="round"
+                    d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
                 </svg>
               </span>
               <p id="matchesTitle" class="text-sm font-semibold text-amber-950"></p>
             </div>
-            <button
-              id="combinedToggleBtn"
-              type="button"
-              class="hidden rounded-xl px-3.5 py-1.5 text-xs font-semibold transition"
-            >
+            <button id="combinedToggleBtn" type="button"
+              class="hidden rounded-xl px-3.5 py-1.5 text-xs font-semibold transition">
               Combine All Duplicate Records
             </button>
           </div>
@@ -225,25 +216,25 @@
           <span class="h-2 w-2 rounded-full bg-emerald-500"></span>
           <span>Showing results for <span id="matchedQueryLabel" class="font-semibold text-slate-900"></span></span>
         </div>
-        <button
-          id="printBtn"
-          type="button"
-          class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 shadow-sm transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900"
-        >
+        <button id="printBtn" type="button"
+          class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 shadow-sm transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900">
           <svg class="h-4 w-4 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+            <path stroke-linecap="round" stroke-linejoin="round"
+              d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
           </svg>
           Print / Save PDF Report
         </button>
       </div>
 
       <!-- Student Profile Card -->
-      <div class="print-card overflow-hidden rounded-3xl border border-slate-200/90 bg-white shadow-lg shadow-slate-200/50">
+      <div
+        class="print-card overflow-hidden rounded-3xl border border-slate-200/90 bg-white shadow-lg shadow-slate-200/50">
         <div class="h-1.5 w-full bg-gradient-to-r from-red-600 via-amber-400 to-emerald-500"></div>
         <div class="border-b border-slate-100 bg-gradient-to-r from-slate-50/90 to-white px-6 py-5">
           <div class="flex flex-wrap items-center justify-between gap-4">
             <div class="flex items-center gap-4">
-              <div id="studentAvatar" class="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-slate-900 to-slate-700 text-lg font-bold text-white shadow-md shadow-slate-900/15">
+              <div id="studentAvatar"
+                class="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-slate-900 to-slate-700 text-lg font-bold text-white shadow-md shadow-slate-900/15">
                 ST
               </div>
               <div>
@@ -252,10 +243,12 @@
               </div>
             </div>
             <div class="flex flex-wrap items-center gap-2">
-              <span class="rounded-xl border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-medium text-slate-600 shadow-sm">
+              <span
+                class="rounded-xl border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-medium text-slate-600 shadow-sm">
                 Roll No: <span id="profileRollBadge" class="font-bold text-slate-900">—</span>
               </span>
-              <span class="rounded-xl border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-medium text-slate-600 shadow-sm">
+              <span
+                class="rounded-xl border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-medium text-slate-600 shadow-sm">
                 ID: <span id="profileIdBadge" class="font-bold text-slate-900">—</span>
               </span>
             </div>
@@ -269,12 +262,14 @@
 
       <!-- KPI Summary Row -->
       <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
-        <div class="print-card rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
+        <div
+          class="print-card rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
           <div class="flex items-center justify-between">
             <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Total Sessions</p>
             <span class="flex h-8 w-8 items-center justify-center rounded-xl bg-slate-100 text-slate-600">
               <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
+                <path stroke-linecap="round" stroke-linejoin="round"
+                  d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
               </svg>
             </span>
           </div>
@@ -282,7 +277,8 @@
           <p class="mt-1 text-xs text-slate-500">Total workshops</p>
         </div>
 
-        <div class="print-card rounded-2xl border border-emerald-200 bg-gradient-to-br from-emerald-50/70 to-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
+        <div
+          class="print-card rounded-2xl border border-emerald-200 bg-gradient-to-br from-emerald-50/70 to-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
           <div class="flex items-center justify-between">
             <p class="text-xs font-semibold uppercase tracking-wider text-emerald-700">Present</p>
             <span class="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
@@ -295,7 +291,8 @@
           <p class="mt-1 text-xs text-emerald-600">Sessions attended</p>
         </div>
 
-        <div class="print-card rounded-2xl border border-rose-200 bg-gradient-to-br from-rose-50/70 to-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
+        <div
+          class="print-card rounded-2xl border border-rose-200 bg-gradient-to-br from-rose-50/70 to-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
           <div class="flex items-center justify-between">
             <p class="text-xs font-semibold uppercase tracking-wider text-rose-700">Absent</p>
             <span class="flex h-8 w-8 items-center justify-center rounded-xl bg-rose-100 text-rose-700">
@@ -308,7 +305,8 @@
           <p class="mt-1 text-xs text-rose-600">Sessions missed</p>
         </div>
 
-        <div class="print-card rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
+        <div
+          class="print-card rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
           <div class="flex items-center justify-between">
             <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Attendance %</p>
             <span id="kpiPctBadge" class="rounded-full px-2.5 py-0.5 text-[11px] font-semibold">—</span>
@@ -319,7 +317,8 @@
           </div>
         </div>
 
-        <div class="print-card rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
+        <div
+          class="print-card rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
           <div class="flex items-center justify-between">
             <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Hours Attended</p>
             <span class="flex h-8 w-8 items-center justify-center rounded-xl bg-orange-50 text-orange-600">
@@ -333,16 +332,19 @@
             <span class="text-base font-medium text-slate-400">/ <span id="kpiTotalHours">0</span> hrs</span>
           </p>
           <div class="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
-            <div id="kpiHoursBar" class="h-full rounded-full bg-orange-500 transition-all duration-500" style="width: 0%"></div>
+            <div id="kpiHoursBar" class="h-full rounded-full bg-orange-500 transition-all duration-500"
+              style="width: 0%"></div>
           </div>
         </div>
       </div>
 
       <!-- Session-by-Session Breakdown Table -->
-      <div class="print-card overflow-hidden rounded-3xl border border-slate-200/90 bg-white shadow-lg shadow-slate-200/40">
+      <div
+        class="print-card overflow-hidden rounded-3xl border border-slate-200/90 bg-white shadow-lg shadow-slate-200/40">
         <div class="flex items-center justify-between border-b border-slate-100 bg-slate-50/50 px-6 py-4">
           <h3 class="text-base font-bold text-slate-900">Session-by-Session Breakdown</h3>
-          <span id="tableCountBadge" class="rounded-full bg-white px-3 py-1 text-xs font-semibold text-slate-600 ring-1 ring-slate-200">
+          <span id="tableCountBadge"
+            class="rounded-full bg-white px-3 py-1 text-xs font-semibold text-slate-600 ring-1 ring-slate-200">
             0 sessions
           </span>
         </div>
@@ -499,8 +501,8 @@
             duplicate_type === 'email'
               ? `Duplicate records detected (${matches.length} entries share ${profile.email.split(',')[0]})`
               : duplicate_type === 'id'
-              ? `Duplicate records detected (${matches.length} entries share ID ${profile.id.split(',')[0]})`
-              : `Duplicate records detected (${matches.length} entries share Roll No. ${profile.roll_no.split(',')[0]})`;
+                ? `Duplicate records detected (${matches.length} entries share ID ${profile.id.split(',')[0]})`
+                : `Duplicate records detected (${matches.length} entries share Roll No. ${profile.roll_no.split(',')[0]})`;
           el.combinedToggleBtn.classList.remove('hidden');
           el.combinedToggleBtn.textContent = combined ? 'Viewing Combined Attendance' : 'Combine All Duplicate Records';
           el.combinedToggleBtn.className =
@@ -520,20 +522,19 @@
               duplicate_type === 'email'
                 ? `${m.student} • Roll ${m.roll_no} (${m.sessions_present}/${m.total_sessions})`
                 : duplicate_type === 'id'
-                ? `${m.student} • Roll ${m.roll_no} • ${m.email} (${m.sessions_present}/${m.total_sessions})`
-                : has_duplicates
-                ? `${m.student} • ${m.email} (${m.sessions_present}/${m.total_sessions})`
-                : `${m.student} (${m.roll_no !== 'N/A' ? m.roll_no : m.email}) • ${m.sessions_present}/${m.total_sessions}`;
+                  ? `${m.student} • Roll ${m.roll_no} • ${m.email} (${m.sessions_present}/${m.total_sessions})`
+                  : has_duplicates
+                    ? `${m.student} • ${m.email} (${m.sessions_present}/${m.total_sessions})`
+                    : `${m.student} (${m.roll_no !== 'N/A' ? m.roll_no : m.email}) • ${m.sessions_present}/${m.total_sessions}`;
 
             return `
               <button
                 type="button"
                 data-key="${escapeHtml(m.key)}"
-                class="match-switch-btn rounded-xl px-3.5 py-1.5 text-xs font-medium transition ${
-                  isCurrent
-                    ? 'bg-red-600 text-white shadow-sm'
-                    : 'bg-white text-amber-950 ring-1 ring-amber-300/80 hover:bg-amber-100/70'
-                }"
+                class="match-switch-btn rounded-xl px-3.5 py-1.5 text-xs font-medium transition ${isCurrent
+                ? 'bg-red-600 text-white shadow-sm'
+                : 'bg-white text-amber-950 ring-1 ring-amber-300/80 hover:bg-amber-100/70'
+              }"
               >
                 ${escapeHtml(label)}
               </button>
@@ -623,9 +624,8 @@
               <td class="px-6 py-4 font-semibold text-slate-900">${escapeHtml(sess.session_name)}</td>
               <td class="px-6 py-4">${statusPill}</td>
               <td class="px-6 py-4 text-right tabular-nums text-slate-600">${sess.session_hours} hrs</td>
-              <td class="px-6 py-4 text-right font-semibold tabular-nums ${
-                sess.present ? 'text-emerald-700' : 'text-slate-400'
-              }">${sess.attended_hours} hrs</td>
+              <td class="px-6 py-4 text-right font-semibold tabular-nums ${sess.present ? 'text-emerald-700' : 'text-slate-400'
+            }">${sess.attended_hours} hrs</td>
             </tr>
           `;
         })
@@ -706,4 +706,5 @@
     setInterval(backgroundSync, AUTO_SYNC_INTERVAL_MS);
   </script>
 </body>
+
 </html>
